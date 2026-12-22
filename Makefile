@@ -26,7 +26,7 @@ SEEDS ?= 1
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
 
-.PHONY: gen model test-model reference sim fast-sim regress synth impl retune bit project prog unload demo gui lint doc clean
+.PHONY: gen model test-model reference sim fast-sim regress synth impl retune bit project prog unload demo measure gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -101,6 +101,15 @@ unload: | build
 # Load the board and show it working
 demo: build/libnr.so prog
 	$(PYTHON) sw/host/ldpc.py demo
+
+# All board measurements in one go, about 15 minutes. The log is part of the results.
+measure: build/libnr.so prog
+	( $(PYTHON) sw/host/ldpc.py info && \
+	  $(PYTHON) sw/host/ldpc.py speed && \
+	  $(PYTHON) sw/host/ldpc.py speed --early --iters 10 && \
+	  $(PYTHON) sw/host/ldpc.py verify --frames 20000000 --chunk 100000 && \
+	  $(PYTHON) sw/host/ldpc.py soak --seconds 300 --step 30 && \
+	  $(PYTHON) sw/host/ldpc.py demo ) | tee results/board.txt
 
 lint:
 	$(VERIBLE)/verible-verilog-lint --rules_config=.rules.verible_lint rtl/*/*.sv

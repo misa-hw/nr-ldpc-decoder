@@ -20,6 +20,8 @@ class Board:
             raise RuntimeError("decoder not found, load the bitstream with 'make prog'")
         v = self.rd(1)
         self.lanes, self.frames_in_flight = v & 255, v >> 8 & 255
+        v = self.rd(7)
+        self.build = f"{v & 0xFFFFFFF:07x}{' with local changes' if v >> 31 else ''}"
 
     def rd(self, a):
         self.s.write(bytes([ord("R"), a]))
@@ -52,7 +54,7 @@ class Board:
         return (v & 0xFFFF) / 65536 * 3.0, (v >> 16) / 65536 * 3.0
 
     def set_limit(self, celsius):
-        """The chip starts no new frames above this temperature (85 C at most)."""
+        """Above this temperature the chip stops its decoder clock (85 C at most)."""
         self.wr(0x82, round((celsius + 273.15) / 503.975 * 65536))
 
     def cool_down(self, celsius, timeout=300):

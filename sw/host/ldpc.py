@@ -20,14 +20,14 @@ from demo import demo  # noqa: F401
 
 def info(b, _m, _a):
     t, v = b.sensors()
-    print(f"lanes {b.lanes}, {b.frames_in_flight} frames interleaved, core clock {b.clock_hz / 1e6:.3f} MHz, "
+    print(f"built from commit {b.build}, {b.lanes} lanes, {b.frames_in_flight} frames interleaved, core clock {b.clock_hz / 1e6:.3f} MHz, "
           f"die {t:.1f} C, VCCINT {v:.3f} V, between %.3f and %.3f V since the last clear" % b.voltage_range())
 
 
 def speed(b, m, a):
     f = b.clock_hz
-    print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal)")
-    for it in a.iters or [10]:
+    print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal), built from commit {b.build}")
+    for it in a.iters or [10, 8, 4]:
         b.cool_down(55)
         b.voltage_range(clear=True)
         s = b.measure(m.table(a.ebn0), it, min(a.seconds, 2), early=a.early)
@@ -71,10 +71,14 @@ def soak(b, m, a):
     f = b.clock_hz
     b.start(m.table(a.ebn0), (a.iters or [10])[0], a.seed, 0, a.early)
     t0 = time.time()
+    n = dict(frames=0, frame_err=0)
     try:
         while time.time() - t0 < a.seconds:
-            time.sleep(min(5, a.seconds))
+            time.sleep(min(a.step, a.seconds))
             s = b.stats()
+            for k in n:                       # these two counters have 32 bits
+                n[k] += (s[k] - n[k]) % 2**32
+            s |= n
             t, v = b.sensors()
             print(f"{time.time() - t0:6.0f} s  {s['frames']:.4e} frames  frame errors {s['frame_err']}  bit errors "
                   f"{s['bit_err']}  BER {s['bit_err'] / max(1, s['frames'] * K):.2e}  "
@@ -112,10 +116,11 @@ def main():
     p.add_argument("--points", type=float, nargs="*", default=[3.2, 3.4, 3.6, 3.7, 3.8, 3.9, 4.0, 4.1, 4.2, 4.4, 4.6, 5.0])
     p.add_argument("--early", action="store_true", help="stop a frame once its decisions no longer change")
     p.add_argument("--ebn0", type=float, default=4.2)
-    p.add_argument("--iters", type=int, nargs="*")
+    p.add_argument("--iters", type=int, nargs="*", choices=range(1, 64), metavar="1..63")
     p.add_argument("--frames", type=int, default=1_000_000)
     p.add_argument("--chunk", type=int, default=20_000)
     p.add_argument("--seconds", type=float, default=30)
+    p.add_argument("--step", type=float, default=5, help="seconds between two lines of a soak run")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument("--verbose", action="store_true")

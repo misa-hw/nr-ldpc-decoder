@@ -12,7 +12,7 @@ TTY = sys.stdout.isatty()
 
 # Published decoders for the same code (N = 10368, K = 8448), Gb/s coded x iterations.
 # Sources and conditions are in results/comparison.txt
-PUBLISHED = (("Virtex-7, 2020", 31.7), ("UltraScale+, 2020", 49.1), ("28 nm ASIC, 2023", 97.7))
+PUBLISHED = (("Virtex-7, 2020", 31.7), ("Altera, Agilex 7", 49.0), ("UltraScale+, 2020", 49.1), ("28 nm ASIC, 2023", 97.7))
 
 
 def cpu_name():
