@@ -59,7 +59,7 @@ VBENCH := build/v$(LANES)/Vbench_core
 $(VBENCH): $(wildcard rtl/*/*.sv) $(wildcard model/*.hpp) verif/vtb_bench.cpp verif/rtl.f | build
 	mkdir -p build/v$(LANES)
 	verilator --cc --exe --build -j 3 -O3 -Wno-fatal -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND --top-module bench_core \
-	  -DLANES=$(LANES) -CFLAGS "-O1 -march=native -std=c++17 -I$(CURDIR)/model" --Mdir build/v$(LANES) \
+	  -GRAMP=3 -GNEAR=8 -DLANES=$(LANES) -CFLAGS "-O1 -march=native -std=c++17 -I$(CURDIR)/model" --Mdir build/v$(LANES) \
 	  -f verif/rtl.f verif/vtb_bench.cpp > build/v$(LANES).log
 	touch $@
 

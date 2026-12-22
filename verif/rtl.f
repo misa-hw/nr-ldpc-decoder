@@ -17,4 +17,5 @@ rtl/chan/xs128.sv
 rtl/chan/noise_gen.sv
 rtl/chan/nr_encoder.sv
 rtl/chan/err_check.sv
+rtl/top/clk_ramp.sv
 rtl/top/bench_core.sv

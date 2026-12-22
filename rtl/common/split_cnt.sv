@@ -13,28 +13,28 @@ module split_cnt #(
 
   localparam int N = WIDTH / 12;
 
-  logic [11:0] inc, sum [N];
-  logic        carry [N];
+  logic [11:0] inc;
+  always_ff @(posedge clk_i) inc <= (en_i && !clear_i) ? 12'(inc_i) : '0;
 
-  always_ff @(posedge clk_i) begin
-    inc <= en_i ? 12'(inc_i) : '0;
-    {carry[0], sum[0]} <= {1'b0, sum[0]} + {1'b0, inc};
-    for (int i = 1; i < N; i++) {carry[i], sum[i]} <= {1'b0, sum[i]} + 13'(carry[i-1]);
-    if (clear_i) begin
-      inc <= '0;
-      for (int i = 0; i < N; i++) begin
-        sum[i] <= '0; carry[i] <= 1'b0;
-      end
+  for (genvar i = 0; i < N; i++) begin : g_part
+    logic [11:0] sum, add;
+    logic        carry;
+    logic [11:0] d [N-i];              // lines the pieces up again
+
+    if (i == 0) begin : g_lsb
+      assign add = inc;
+    end else begin : g_msb
+      assign add = 12'(g_part[i-1].carry);
     end
-  end
 
-  // Line the pieces up again
-  for (genvar i = 0; i < N; i++) begin : g_out
-    logic [11:0] d [N-i];
-    always_ff @(posedge clk_i) begin
-      d[0] <= sum[i];
-      for (int k = 1; k < N-i; k++) d[k] <= d[k-1];
-      if (clear_i) for (int k = 0; k < N-i; k++) d[k] <= '0;
+    always_ff @(posedge clk_i)
+      if (clear_i) {carry, sum} <= '0;
+      else         {carry, sum} <= {1'b0, sum} + {1'b0, add};
+
+    for (genvar k = 0; k < N-i; k++) begin : g_d
+      always_ff @(posedge clk_i)
+        if (clear_i) d[k] <= '0;
+        else         d[k] <= (k == 0) ? sum : d[(k == 0) ? 0 : k-1];
     end
     assign q_o[12*i +: 12] = d[N-i-1];
   end

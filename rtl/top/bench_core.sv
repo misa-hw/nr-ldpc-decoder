@@ -3,7 +3,10 @@
 // clock, so an idle or paused chip stays cool.
 module bench_core
   import nr_pkg::*;
-(
+#(
+  parameter int RAMP = 12,                 // clock ramp, see clk_ramp
+  parameter int NEAR = 512                 // slow down this many frames before the end
+) (
   input  logic        clk_i,
   input  logic        clk_dp_i,        // same clock behind a BUFGCE
   (* keep = "true" *) output logic dp_ce_o,
@@ -13,7 +16,7 @@ module bench_core
   input  logic [7:0]  addr_i,
   input  logic [31:0] wdata_i,
   input  logic        gate_i,          // toggles every 100 ms
-  input  logic        hot_i,           // start no new frames
+  input  logic        hot_i,           // slow down, then freeze the data path
   output logic [31:0] rdata_o,         // 4 clocks after rd_i
   output logic        busy_o
 );
@@ -27,10 +30,11 @@ module bench_core
   logic [31:0] seed, target;
   logic        early, iter_p;
   logic        start, stop, run, active, paused, hold;
-  logic [4:0]  boot;
-  logic [3:0]  quiet;
-  logic [2:0]  ce_q;
-  logic        booting, seed_load, core_rst_n, go;
+  logic [7:0]  boot;
+  logic [7:0]  quiet;
+  logic        on, slow, low, near, halt, ce;
+  logic [31:0] near_at;
+  logic        seed_load, core_rst_n, go;
   logic        src_start, src_q, all_done, all_sent, drained, limited;
   logic [7:0]  ne_sent, ne_done;
   logic [31:0] n_src, n_done, fe;
@@ -62,7 +66,8 @@ module bench_core
   end
 
   // ---- run control ----
-  // start: hold the data path in reset, load the seeds, then go
+  // start: hold the data path in reset, load the seeds, then go. The clock may run
+  // at 1/8 of its rate here, so the waits are long.
   assign drained = all_done && !src_start && !src_q;
   always_ff @(posedge clk_i) begin
     hold     <= hot_i;
@@ -74,36 +79,42 @@ module bench_core
     all_sent <= limited && ne_sent == '0 && !seed_load;
     all_done <= ne_done == '0;
     src_q    <= src_start;
-    go       <= run && !all_sent && !hold;
-    booting  <= boot != '0;
+    go       <= run && !all_sent;
     busy_o   <= active || boot != '0;
-    ce_q     <= {ce_q[1:0], boot != '0 || (active && !paused)};
-    dp_ce_o  <= ce_q[2];                 // placed at the clock buffer, see timing.xdc
+    near_at  <= (target > 32'(NEAR)) ? target - 32'(NEAR) : '0;
+    near     <= limited && n_src >= near_at;
+    on       <= boot != '0 || (active && !paused);
+    slow     <= hold || near || halt;
+    dp_ce_o  <= ce;                      // placed at the clock buffer
     if (!rst_n_i) begin
       boot <= '0; run <= 1'b0; active <= 1'b0; core_rst_n <= 1'b0; seed_load <= 1'b0;
-      quiet <= '0; paused <= 1'b0; go <= 1'b0; ce_q <= '1;
+      quiet <= '0; paused <= 1'b0; go <= 1'b0; halt <= 1'b0;
     end else begin
-      seed_load <= boot != '0 && !boot[4];
-      quiet     <= (drained && !go && active) ? quiet + 4'(quiet != '1) : '0;
-      paused    <= hold && run && !all_sent && quiet == '1;
+      seed_load <= boot != '0 && !boot[7];
+      quiet     <= (drained && !go && active) ? quiet + 8'(quiet != '1) : '0;
+      paused    <= hold && run && !halt && (low || paused);
       if (start) begin
-        boot       <= 5'd1;
+        boot       <= 8'd1;
+        halt       <= 1'b0;
         core_rst_n <= 1'b0;
         run        <= 1'b0;
         active     <= 1'b0;
       end else if (boot != '0) begin
         boot <= boot + 1'b1;
-        if (boot == 5'd31) begin
+        if (boot == 8'd255) begin
           core_rst_n <= 1'b1;
           run        <= 1'b1;
           active     <= 1'b1;
         end
       end else begin
-        if (stop || all_sent) run <= 1'b0;
+        if (stop) halt <= 1'b1;
+        if ((halt && low) || all_sent) run <= 1'b0;
         if (!run && quiet == '1) active <= 1'b0;
       end
     end
   end
+
+  clk_ramp #(.STEP(RAMP)) u_ramp (.clk_i, .rst_n_i, .on_i(on), .slow_i(slow), .low_o(low), .ce_o(ce));
 
   split_cnt u_cyc  (.clk_i, .clear_i(seed_load), .en_i(active && !paused), .inc_i(1'b1), .q_o(cycles));
   split_cnt u_wait (.clk_i, .clear_i(seed_load), .en_i(active && paused),  .inc_i(1'b1), .q_o(waits));

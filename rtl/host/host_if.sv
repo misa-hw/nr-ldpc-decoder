@@ -12,6 +12,8 @@ module host_if #(
   input  logic [15:0] vccint_i,
   input  logic [15:0] limit_i,
   input  logic        hot_i,
+  input  logic [31:0] vrange_i,            // highest and lowest VCCINT
+  output logic        vclear_o,
   output logic        limit_we_o,
   output logic [15:0] limit_o,
 
@@ -61,7 +63,13 @@ module host_if #(
         S_EXEC: begin
           n <= '0;
           if (addr[7]) begin
-            if (!is_wr) data <= addr[1] ? {15'd0, hot_i, limit_i} : addr[0] ? 32'(vccint_i) : 32'(temp_i);
+            if (!is_wr)
+              unique case (addr[1:0])
+                2'd0: data <= 32'(temp_i);
+                2'd1: data <= 32'(vccint_i);
+                2'd2: data <= {15'd0, hot_i, limit_i};
+                2'd3: data <= vrange_i;
+              endcase
             state <= S_TX;
           end else begin
             req   <= 1'b1;
@@ -93,10 +101,11 @@ module host_if #(
     end
   end
 
-  // Address 0x82: temperature limit
+  // Address 0x82: temperature limit, 0x83: any write clears the voltage range
   always_ff @(posedge clk_i) begin
     limit_we_o <= rst_n_i && state == S_EXEC && is_wr && addr == 8'h82;
     limit_o    <= data[15:0];
+    vclear_o   <= rst_n_i && state == S_EXEC && is_wr && addr == 8'h83;
   end
 
   // CDC: one outstanding access, request and answer each through a handshake

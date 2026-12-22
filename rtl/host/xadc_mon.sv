@@ -1,9 +1,13 @@
-// Die temperature and core voltage from the on-chip ADC, 16 samples averaged.
+// Die temperature (16 samples averaged) and core voltage from the on-chip ADC, with
+// the lowest and highest voltage seen since the last clear.
 module xadc_mon (
   input  logic        clk_i,
   input  logic        rst_n_i,
   output logic [15:0] temp_o,
-  output logic [15:0] vccint_o
+  output logic [15:0] vccint_o,
+  input  logic        clear_i,
+  output logic [15:0] vmin_o,
+  output logic [15:0] vmax_o
 );
 
   logic [4:0]  ch;
@@ -17,7 +21,7 @@ module xadc_mon (
     .INIT_42(16'h0400),
     .INIT_48(16'h0300),          // temperature, VCCINT
     .INIT_49(16'h0000),
-    .INIT_4A(16'h0300)
+    .INIT_4A(16'h0100)
   ) u_xadc (
     .DCLK(clk_i), .RESET(!rst_n_i), .DEN(eoc), .DADDR({2'b00, ch}), .DWE(1'b0), .DI(16'h0),
     .DO(d), .DRDY(drdy), .CHANNEL(ch), .EOC(eoc), .EOS(), .BUSY(),
@@ -32,6 +36,12 @@ module xadc_mon (
       if (eoc) ch_q <= {2'b00, ch};
       if (drdy && ch_q == 7'd0) temp_o   <= d;
       if (drdy && ch_q == 7'd1) vccint_o <= d;
+    end
+    if (!rst_n_i || clear_i) begin
+      vmin_o <= '1; vmax_o <= '0;
+    end else if (drdy && ch_q == 7'd1) begin
+      if (d < vmin_o) vmin_o <= d;
+      if (d > vmax_o) vmax_o <= d;
     end
   end
 

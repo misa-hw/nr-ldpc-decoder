@@ -11,7 +11,8 @@ module ldpc_top (
   logic        wr, rd, busy;
   logic [7:0]  addr;
   logic [31:0] wdata, rdata;
-  logic [15:0] temp, vccint, limit, limit_wd;
+  logic [15:0] temp, vccint, vmin, vmax, limit, limit_wd;
+  logic        vclear;
   logic        clk_dp, dp_ce, hot, hot_core, limit_we;
 
   clk_wiz_core u_clk (.clk_in1(clk50_i), .clk_host(clk_host), .clk_core(clk_mmcm),
@@ -34,7 +35,8 @@ module ldpc_top (
     rst_hif_n   <= rst_core_n;
   end
 
-  xadc_mon u_xadc (.clk_i(clk_host), .rst_n_i(rst_host_n), .temp_o(temp), .vccint_o(vccint));
+  xadc_mon u_xadc (.clk_i(clk_host), .rst_n_i(rst_host_n), .temp_o(temp), .vccint_o(vccint),
+    .clear_i(vclear), .vmin_o(vmin), .vmax_o(vmax));
 
   thermal_guard u_guard (
     .clk_i(clk_host), .rst_n_i(rst_host_n), .temp_i(temp),
@@ -61,6 +63,7 @@ module ldpc_top (
   host_if u_host (
     .clk_i(clk_host), .rst_n_i(rst_host_n), .rx_i(uart_rx_i), .tx_o(uart_tx_o),
     .temp_i(temp), .vccint_i(vccint), .limit_i(limit), .hot_i(hot), .limit_we_o(limit_we), .limit_o(limit_wd),
+    .vrange_i({vmax, vmin}), .vclear_o(vclear),
     .core_clk_i(clk_core), .core_rst_n_i(rst_hif_n), .core_wr_o(wr), .core_rd_o(rd),
     .core_addr_o(addr), .core_wdata_o(wdata), .core_rdata_i(rdata)
   );

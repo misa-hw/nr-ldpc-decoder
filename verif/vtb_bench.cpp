@@ -1,5 +1,6 @@
 // Fast regression bench: runs bench_core and compares every counter and the
-// signature with the software twin.  +args: ebn0 iters frames seed pause early
+// signature with the software twin. Every case is run twice without a reset in
+// between, the second time with another seed.  args: ebn0 iters frames seed pause early
 #include <cstdio>
 #include <cstdlib>
 #include "Vbench_core.h"
@@ -39,19 +40,24 @@ int main(int argc, char **argv) {
   channel_pmf(ebn0, q, p);
   alias_table(p, tbl);
   for (int i = 0; i < 16; i++) wr(0x40 + i, tbl[i]);
-  wr(3, iters | early << 8); wr(4, seed); wr(5, frames); wr(2, 1);
-  uint64_t t0 = t, limit = t + 20000 + uint64_t(frames) * 1200 + uint64_t(frames) * iters * 48;
-  if (hot_every) limit += (limit - t) * 2 + 100 * hot_every;
-  while (d->busy_o && t < limit) clk();
-  bool hung = d->busy_o;
-  wr(6, 0);
+  bool all = true;
+  for (int run = 0; run < 2; run++, seed += 1000) {
+    wr(3, iters | early << 8); wr(4, seed); wr(5, frames); wr(2, 1);
+    uint64_t t0 = t, limit = t + 20000 + uint64_t(frames) * 1200 + uint64_t(frames) * iters * 48;
+    if (hot_every) limit += (limit - t) * 2 + 100 * hot_every;
+    while (d->busy_o && t < limit) clk();
+    bool hung = d->busy_o;
+    wr(6, 0);
 
-  ChipModel m(load_graph("model/bg1_z384.txt"), q, lanes, seed, tbl);
-  for (int f = 0; f < frames; f++) { m.generate(); m.decode(iters, early); }
-  auto &s = m.stats();
-  uint64_t fr = rd(0x10), fe = rd(0x11), be = rd64(0x12), raw = rd64(0x14), cyc = rd64(0x16), wait = rd64(0x1b), sig = rd64(0x18), its = rd64(0x1d);
-  bool ok = !hung && fr == s.frames && fe == s.frame_err && be == s.bit_err && raw == s.raw_err && sig == s.sig && its == s.iters && fr > 0 && (wait > 0) == (hot_every > 0);
-  printf("%s P=%d ebn0=%.2f iters=%d seed=%u frames %lu/%lu ferr %lu/%lu berr %lu/%lu raw %lu/%lu sig %016lx/%016lx cycles %lu (%.1f per frame), paused %lu, iterations %lu/%lu\n",
-         ok ? "PASS" : "FAIL", lanes, ebn0, iters, seed, fr, s.frames, fe, s.frame_err, be, s.bit_err, raw, s.raw_err, sig, s.sig, cyc, double(cyc) / frames, wait, its, s.iters);
-  return !ok;
+    ChipModel m(load_graph("model/bg1_z384.txt"), q, lanes, seed, tbl);
+    for (int f = 0; f < frames; f++) { m.generate(); m.decode(iters, early); }
+    auto &s = m.stats();
+    uint64_t fr = rd(0x10), fe = rd(0x11), be = rd64(0x12), raw = rd64(0x14), cyc = rd64(0x16), wait = rd64(0x1b), sig = rd64(0x18), its = rd64(0x1d);
+    bool ok = !hung && fr == s.frames && fe == s.frame_err && be == s.bit_err && raw == s.raw_err && sig == s.sig && its == s.iters && fr > 0 && (wait > 0) == (hot_every > 0);
+    printf("%s P=%d ebn0=%.2f iters=%d seed=%u frames %lu/%lu ferr %lu/%lu berr %lu/%lu raw %lu/%lu sig %016lx/%016lx cycles %lu (%.1f per frame), paused %lu, iterations %lu/%lu\n",
+           ok ? "PASS" : "FAIL", lanes, ebn0, iters, seed, fr, s.frames, fe, s.frame_err, be, s.bit_err, raw, s.raw_err, sig, s.sig, cyc, double(cyc) / frames, wait, its, s.iters);
+    all &= ok;
+    for (int i = 0; i < 500 * run; i++) clk();
+  }
+  return !all;
 }

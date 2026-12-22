@@ -44,6 +44,13 @@ class Board:
         t = self.rd(0x80) / 65536 * 503.975 - 273.15
         return t, self.rd(0x81) / 65536 * 3.0
 
+    def voltage_range(self, clear=False):
+        """Lowest and highest core voltage since the last clear."""
+        v = self.rd(0x83)
+        if clear:
+            self.wr(0x83, 0)
+        return (v & 0xFFFF) / 65536 * 3.0, (v >> 16) / 65536 * 3.0
+
     def set_limit(self, celsius):
         """The chip starts no new frames above this temperature (85 C at most)."""
         self.wr(0x82, round((celsius + 273.15) / 503.975 * 65536))
