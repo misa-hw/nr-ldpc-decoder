@@ -12,6 +12,7 @@ digraph nr_ldpc {
     label="host clock 50 MHz"; style="rounded,filled"; fillcolor="#FFF1E5"; color="#FB8F44"; fontcolor="#BC4C00";
     host [label="host_if\nUART 1 Mbaud, registers"];
     xadc [label="xadc_mon\ntemperature, VCCINT", fillcolor="#FFF8C5"];
+    guard [label="thermal_guard\nno heat sink: pause at 80 C"];
     gate [label="100 ms gate\nmeasures the core clock"];
   }
   cdc [label="xpm_cdc_handshake", fillcolor="#FFF8C5"];
@@ -24,9 +25,9 @@ digraph nr_ldpc {
   }
 
   subgraph cluster_dec {
-    label="ldpc_decoder, core clock"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
+    label="ldpc_decoder, gated core clock"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
     ch   [label="ch_buf\n8 frames"];
-    seq  [label="seq_ctl\nrow 1+4, 0, 2, 3\nframes interleaved, no stalls"];
+    seq  [label="seq_ctl\nrow 1+4, 0, 2, 3\nframes interleaved, no stalls\noptional early stop"];
     subgraph cluster_slot {
       label="vn_slot × 20, P lanes each"; style="rounded,filled"; fillcolor="#FFFFFF"; color="#C297FF"; fontcolor="#8250DF";
       post [label="post_mem (LUT RAM)\n5-bit values, own address\nper wrap group"];
@@ -45,6 +46,8 @@ digraph nr_ldpc {
   host -> cdc -> enc;
   gate -> cdc [style=dashed];
   xadc -> host;
+  xadc -> guard;
+  guard -> enc [style=dashed, label="pause, then gate the clock"];
   enc -> noise -> ch;
   ch -> msg [label="6 buses"];
   ch -> cnu [label="column 26"];

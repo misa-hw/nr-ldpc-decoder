@@ -12,6 +12,9 @@ OUT      ?= build
 PLACE    ?= Explore
 ROUTE    ?= Explore
 
+# What goes on the board
+BIT      ?= bitstream/ldpc_top.bit
+
 # Simulation
 TB    ?= dec
 TEST  ?= dec_smoke_test
@@ -20,7 +23,8 @@ SEEDS ?= 1
 
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
-.PHONY: gen model test-model sim fast-sim regress synth impl bit project prog unload demo gui lint doc clean
+
+.PHONY: gen model test-model reference sim fast-sim regress synth impl bit project prog unload demo gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -38,6 +42,13 @@ build/test_model: model/test_model.cpp $(wildcard model/*.hpp) | build
 
 test-model: build/test_model
 	./build/test_model
+
+build/conventional: model/conventional.cpp $(wildcard model/*.hpp) | build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+# Error rate of a conventional 8-bit decoder, for comparison (a few minutes)
+reference: build/conventional
+	$(PYTHON) scripts/reference.py results/fer_reference.csv
 
 # Simulation: UVM in xsim, and the whole chip against its software twin in Verilator
 sim:
@@ -74,10 +85,10 @@ project: | build
 gui:
 	$(VIVADO) vivado vivado/nr_ldpc.xpr &
 
-prog:
-	$(VIVADO) cd build && $(BATCH) -log program.log -source ../scripts/program.tcl
+prog: | build
+	$(VIVADO) cd build && $(BATCH) -log program.log -source ../scripts/program.tcl -tclargs $(abspath $(BIT))
 
-unload:
+unload: | build
 	$(VIVADO) cd build && $(BATCH) -log unload.log -source ../scripts/unload.tcl
 
 # Load the board and show it working

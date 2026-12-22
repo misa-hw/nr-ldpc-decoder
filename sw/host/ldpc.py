@@ -108,7 +108,7 @@ def main():
     p.add_argument("--port")
     p.add_argument("--errors", type=int, default=100)
     p.add_argument("--points", type=float, nargs="*", default=[3.2, 3.4, 3.6, 3.7, 3.8, 3.9, 4.0, 4.1, 4.2, 4.4, 4.6, 5.0])
-    p.add_argument("--early", action="store_true", help="stop a frame when all its checks are even")
+    p.add_argument("--early", action="store_true", help="stop a frame once its decisions no longer change")
     p.add_argument("--ebn0", type=float, default=4.2)
     p.add_argument("--iters", type=int, nargs="*")
     p.add_argument("--frames", type=int, default=1_000_000)

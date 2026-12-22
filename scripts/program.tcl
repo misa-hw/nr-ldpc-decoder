@@ -1,6 +1,6 @@
-# vivado -mode batch -source scripts/program.tcl [-tclargs bitfile]
-set root [file normalize [file join [file dirname [info script]] ..]]
-set bit [expr {[llength $argv] ? [lindex $argv 0] : "$root/build/ldpc_top.bit"}]
+# vivado -mode batch -source scripts/program.tcl -tclargs BITFILE
+set bit [lindex $argv 0]
+if {![file exists $bit]} { error "no bitstream at $bit" }
 open_hw_manager
 connect_hw_server -allow_non_jtag
 open_hw_target
