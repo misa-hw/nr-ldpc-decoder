@@ -40,6 +40,10 @@ METHODOLOGY AND DRC
 XDCH-1: on purpose, the hold check of the clock enable stays at its strict default.
 DPIP-1: three DSP inputs without the register inside the block, timing is met without it.
 
+CRITICAL WARNINGS IN THE LOGS: two
+Place 30-7220, LUT RAM use by weight over 100 %: a warning before placement, all of it was placed.
+Route 35-39, timing not met: from the routing step, the two paths that scripts/repair.tcl closes.
+
 POWER ESTIMATE (no heat sink, no fan, 25 C)
 | Total On-Chip Power (W)  | 8.629 (Junction temp exceeded!) |
 | Dynamic (W)              | 7.835                           |

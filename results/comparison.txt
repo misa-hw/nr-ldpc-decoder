@@ -1,6 +1,18 @@
 5G NR LDPC decoder: one code, base graph 1, Z = 384, rows 0 to 4, no rate matching or HARQ
 N = 10368 code bits (27 columns x 384, two of them are never sent), K = 8448 data bits, rate 0.88
 
+RESULT
+- 10.125 Gb/s coded at 10 iterations and 312.5 MHz on an Artix-7 100T of the slowest speed grade,
+  measured on the board, 20 million frames bit for bit equal to the software model.
+- That is 101 Gb/s x iterations. The highest figure for a 5G decoder on an FPGA that we found is
+  50.1 [2], so this is about twice the best published one as quoted, for a single fixed code.
+- The lead is smaller in two fair ways to count. Altera takes 15 % off its clock as a margin,
+  without that it would be 59 and the factor 1.7. And 10 iterations with 3-bit messages correct
+  as much as 7.3 of a conventional decoder (fer_reference.csv, 3.8 to 4.0 dB): 74 Gb/s x
+  iterations at an equal error rate, 1.5 times the figure as quoted, 1.25 times without the margin.
+- Bigger chips are faster in total: Altera quotes 13.2 Gb/s data for three decoders on one
+  Agilex 7 with 250k ALMs [6], without the iteration count.
+
 THROUGHPUT
 Coded throughput counts all 10368 bits of a codeword, as the papers do. Multiplied by the
 number of iterations it no longer depends on how many iterations a paper chose.
@@ -19,25 +31,15 @@ this design, peak **            Artix-7 100T, slowest -1   312.5  10     10.125 
   the decoder alone                                                                               43,984   90,803   95     160
 
 *  derived: the paper gives 49.5 for a code with 13 rows and N = 13440, not comparable row by row
-** the board has no heat sink. Full speed lasts about two seconds, see below.
-
-RESULT
-- The highest number for a 5G decoder on an FPGA that we found is 50.1 Gb/s x iterations. This
-  design reaches 101.2 at the same iteration count, 2.0 times as much, on a small chip of the
-  slowest speed grade. The target of 100 was reached.
-- At an equal error rate the lead is smaller. 10 iterations with 3-bit messages correct as much
-  as 7.3 iterations of a conventional decoder (fer_reference.csv, 3.8 to 4.0 dB). Counted that
-  way it is 74 Gb/s x iterations, 1.48 times the best published one.
-- Bigger chips are faster in total: Altera quotes 13.2 Gb/s data for three decoders on one
-  Agilex 7 with 250k ALMs [6], without the iteration count.
+** the board has no heat sink. Full speed lasts 1.6 seconds from 42 C, see below.
 
 FAIR COMPARISON
 - One code per bitstream here. [1] to [4] switch between code sizes and rates while running,
   [2] also contains rate matching and HARQ. That costs them logic and clock speed. This is the
   largest advantage of this design.
 - About half the LUTs of [1], but more flip-flops and 160 DSP blocks for the saturating adders.
-- 3-bit messages here, 6 bits in [1]. The price is 0.18 dB at a frame error rate of 0.1 and
-  0.19 dB at 0.01 against 8-bit values with 6-bit messages, and an error floor that starts at
+- 3-bit messages here, 6 bits in [1]. The price is 0.17 dB at a frame error rate of 0.1 and
+  0.18 dB at 0.01 against 8-bit values with 6-bit messages, and an error floor that starts at
   2e-4 (fer.svg). 5G runs near 0.1 and repeats failed frames, so the floor hardly matters there.
 - "x iterations" holds from 8 iterations on. Below that the test system and the frame buffers
   need about 228 clocks per frame: at 4 iterations 14.21 Gb/s, 56.8 Gb/s x iterations. The chip
@@ -46,32 +48,33 @@ FAIR COMPARISON
   UltraScale+ is two generations newer, Agilex 7 is a 10 nm chip.
 - The numbers of [1] and [5] come from place and route reports, [2] and [3] from the vendor,
   [4] from layout. Those of this design are measured on the board.
-- [2] is given as 5.106 Gb/s data at E = 10136, a slightly longer code; converted here to
-  10368 bits per 8448 data bits.
+- [2] is given as 5.106 Gb/s data at E = 10136, converted here to 10368 bits per 8448 data bits.
+  At that length it works on 7 check rows instead of 5, which is more work per iteration. A single
+  decoder in [6] reaches 5.6 Gb/s data at 526 MHz, 55 if it also runs 8 iterations.
 
 MEASURED ON THE BOARD (QMTech Wukong, xc7a100t-1, no heat sink), log in board.txt
-- Bitstream from commit b4720c3, the board reports it.
-- Clock 312.5 MHz. The counter behind it uses the same crystal, so the ratio to the crystal is
-  measured, not the crystal itself. 320.00 clocks per frame at 10 iterations, from the cycle
-  counter on the chip between two snapshots at full speed.
-- 10.125 Gb/s coded, 8.25 Gb/s data. One frame takes about 1,700 clocks from its first value in to its
-  last bit out, 5.4 us.
+- Bitstream from commit b4720c3, the board reports it. "make release" builds it again.
+- 312.5 MHz. The counter behind it uses the same crystal, so this checks the ratio, not the
+  crystal. 320.00 clocks per frame at 10 iterations, from the cycle counter on the chip between
+  two snapshots at full speed.
+- 10.125 Gb/s coded, 8.25 Gb/s data. By the schedule one frame takes about 1,700 clocks or 5.4 us:
+  200 to load, 1,280 to decode, 176 to read out, plus the pipeline.
 - With early stop at 4.2 dB 7.94 iterations on average and 12.75 Gb/s coded. That rule only
   looks for decisions that no longer change, it is no parity check, and it raises the frame
   error rate at 4.2 dB from 1.9e-4 to 3.3e-4.
-- Without a heat sink the chip reaches 80 C after about two seconds and then pauses by itself:
-  over five minutes it ran 29 % of the time, 2.8 Gb/s coded.
-- Core voltage at full speed 0.958 V on average, 0.931 to 0.987 V in single samples, and 0.91 to
-  1.06 V while the load changes. The chip is specified from 0.95 V on and the timing analysis
-  assumes that, so the supply of the board is at its limit. All results stayed bit exact.
+- Without a heat sink the chip reaches 80 C after 1.6 s and then pauses by itself: over five
+  minutes it ran 28 % of the time, 2.8 Gb/s coded.
+- Core voltage at full speed 0.96 V on average, single samples down to 0.93 V, and down to
+  0.91 V while the load changes.
 
 CORRECTNESS
 - Every output bit of 20,000,000 frames (1.69e11 bits, 8,018,544 frames undecodable) has the
   same signature on the board and in the software model.
 - The model is written from the algorithm, but shares the row order and the early stop rule with
   the RTL. That these are a good decoder is shown by the error rate, not by the comparison.
-- Timing met: setup +0.004 ns, hold +0.011 ns (reports.txt), after the last two paths were repaired
-  by a script (scripts/repair.tcl). CDC report: only synchronised crossings.
+- Timing met at 0.95 V and above: setup +0.004 ns, hold +0.011 ns (reports.txt), after the last
+  two paths were repaired by a script. The board supply dips below 0.95 V for moments, there the
+  results are measured, not guaranteed. CDC report: only synchronised crossings.
 
 SOURCES
 [1] V. Petrovic, M. Markovic, D. El Mezeni, L. Saranovac, A. Radosevic, Flexible High Throughput
