@@ -43,30 +43,32 @@ module ch_buf
   end
 
   logic [6:0]      we_q;
-  logic [7:0]      wa_q, ra_q;
-  logic            re_q, re_q2, re_q3;
+  logic [7:0]      wa_q;
   logic [P*MB-1:0] d_q;
 
   always_ff @(posedge clk_i) begin
     for (int b = 0; b < 7; b++) we_q[b] <= valid_i && rst_n_i && COL_BUS[col] == 3'(b);
     wa_q  <= {COL_WIN[col], wbuf, word};
     d_q   <= data_i;
-    ra_q  <= {rctl_i.step, rctl_i.ibuf, rctl_i.word};
-    re_q  <= rctl_i.load;               // read only when needed, saves power
-    re_q2 <= re_q;
-    re_q3 <= re_q2;
   end
 
   for (genvar b = 0; b < 6; b++) begin : g_bus
     (* ram_style = "block" *) logic [P*MB-1:0] mem [256];
-    logic [P*MB-1:0] q, q2, d;
-    logic [7:0]      wa;
-    logic            we;
+    logic [P*MB-1:0] q, q2, d1, d;
+    logic [7:0]      wa1, wa, ra_q;
+    logic            we1, we, re_q, re_q2, re_q3;
     always_ff @(posedge clk_i) begin
-      we <= we_q[b];                       // own copies next to the memory
-      wa <= wa_q;
-      if (we_q[b]) d <= d_q;
+      we1 <= we_q[b];                      // own copies next to the memory
+      wa1 <= wa_q;
+      d1  <= d_q;
+      we  <= we1;
+      wa  <= wa1;
+      d   <= d1;
       if (we) mem[wa] <= d;
+      ra_q  <= {rctl_i.step, rctl_i.ibuf, rctl_i.word};
+      re_q  <= rctl_i.load;                // read only when needed, saves power
+      re_q2 <= re_q;
+      re_q3 <= re_q2;
       if (re_q)  q  <= mem[ra_q];
       if (re_q2) q2 <= q;
       if (re_q3) bus_o[b] <= q2;

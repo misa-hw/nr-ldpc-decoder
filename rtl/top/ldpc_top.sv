@@ -7,6 +7,7 @@ module ldpc_top (
 );
 
   logic        clk_host, clk_core, locked, rst_host_n, rst_core_n;
+  logic        rst_bench_n, rst_hif_n;
   logic        wr, rd, busy;
   logic [7:0]  addr;
   logic [31:0] wdata, rdata;
@@ -22,6 +23,12 @@ module ldpc_top (
   xpm_cdc_async_rst #(.DEST_SYNC_FF(4), .RST_ACTIVE_HIGH(0)) u_rst_core (
     .src_arst(locked), .dest_clk(clk_core), .dest_arst(rst_core_n)
   );
+
+  // The reset spreads over a long way, give it its own clock cycle
+  always_ff @(posedge clk_core) begin
+    rst_bench_n <= rst_core_n;
+    rst_hif_n   <= rst_core_n;
+  end
 
   xadc_mon u_xadc (.clk_i(clk_host), .rst_n_i(rst_host_n), .temp_o(temp), .vccint_o(vccint));
 
@@ -50,13 +57,13 @@ module ldpc_top (
   host_if u_host (
     .clk_i(clk_host), .rst_n_i(rst_host_n), .rx_i(uart_rx_i), .tx_o(uart_tx_o),
     .temp_i(temp), .vccint_i(vccint), .limit_i(limit), .hot_i(hot), .limit_we_o(limit_we), .limit_o(limit_wd),
-    .core_clk_i(clk_core), .core_rst_n_i(rst_core_n), .core_wr_o(wr), .core_rd_o(rd),
+    .core_clk_i(clk_core), .core_rst_n_i(rst_hif_n), .core_wr_o(wr), .core_rd_o(rd),
     .core_addr_o(addr), .core_wdata_o(wdata), .core_rdata_i(rdata)
   );
 
   bench_core u_bench (
     .clk_i(clk_core), .clk_dp_i(clk_dp), .dp_ce_o(dp_ce), .hot_i(hot_core),
-    .rst_n_i(rst_core_n), .wr_i(wr), .rd_i(rd), .addr_i(addr),
+    .rst_n_i(rst_bench_n), .wr_i(wr), .rd_i(rd), .addr_i(addr),
     .wdata_i(wdata), .gate_i(gate_core), .rdata_o(rdata), .busy_o(busy)
   );
 

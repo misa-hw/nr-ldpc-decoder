@@ -119,13 +119,14 @@ module nr_encoder
   logic [4:0]   icol1;
   logic [2:0]   iw1;
   logic [1:0]   wb1;
-  logic [P-1:0] id1;
+  logic [P-1:0] id1, id2;
   always_ff @(posedge clk_i) begin
     iv1   <= info_en;
     icol1 <= col;
     iw1   <= w;
     wb1   <= wb;
     id1   <= info[P-1:0];
+    id2   <= id1;
     if (iv1) imem[{wb1, icol1, iw1}] <= id1;
   end
 
@@ -135,8 +136,11 @@ module nr_encoder
   for (genvar r = 0; r < 5; r++) begin : g_row
     localparam word_t EW = enc_words(r);
     localparam lane_t ER = enc_lanes(r);
-    logic [2:0]   shw;
+    (* keep = "true" *) logic [4:0] col_r;
+    (* keep = "true" *) logic       inf_r;
+    logic [2:0]   shw, iw2;
     logic [5:0]   shr;
+    logic         c0;
     (* keep = "true" *) logic en;
     logic [5:0]   rot [3];
     logic [2:0]   wd  [4], wn;            // word, and the one after it for wrapped lanes
@@ -146,14 +150,18 @@ module nr_encoder
 
     always_ff @(posedge clk_i) begin
       // rotate right by the shift = rotate left by its complement
-      shw    <= EW[col];
-      shr    <= ER[col];
-      en     <= info_en && ENC[r][col] != 9'd511;
+      col_r  <= col;
+      inf_r  <= info_en;
+      shw    <= EW[col_r];
+      shr    <= ER[col_r];
+      en     <= inf_r && ENC[r][col_r] != 9'd511;
+      iw2    <= iw1;
+      c0     <= icol1 == 5'd0;
       rot[0] <= shr;
-      wd[0]  <= (4'(iw1) + 4'(shw) >= 4'(W)) ? 3'(4'(iw1) + 4'(shw) - 4'(W)) : 3'(iw1 + shw);
+      wd[0]  <= (4'(iw2) + 4'(shw) >= 4'(W)) ? 3'(4'(iw2) + 4'(shw) - 4'(W)) : 3'(iw2 + shw);
       v      <= {v[2:0], en};
-      f      <= {f[2:0], icol1 == 5'd0};
-      r2     <= id1;
+      f      <= {f[2:0], c0};
+      r2     <= id2;
       for (int i = 1; i < 3; i++) rot[i] <= rot[i-1];
       for (int i = 1; i < 4; i++) wd[i] <= wd[i-1];
       wn  <= (wd[2] == 3'(W - 1)) ? 3'd0 : wd[2] + 1'b1;

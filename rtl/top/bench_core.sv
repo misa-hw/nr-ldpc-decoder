@@ -29,7 +29,7 @@ module bench_core
   logic        start, stop, run, active, paused, hold;
   logic [4:0]  boot;
   logic [3:0]  quiet;
-  logic [1:0]  ce_q;
+  logic [2:0]  ce_q;
   logic        booting, seed_load, core_rst_n, go;
   logic        src_start, src_q, all_done, all_sent, drained, limited;
   logic [7:0]  ne_sent, ne_done;
@@ -77,8 +77,8 @@ module bench_core
     go       <= run && !all_sent && !hold;
     booting  <= boot != '0;
     busy_o   <= active || boot != '0;
-    ce_q     <= {ce_q[0], boot != '0 || (active && !paused)};
-    dp_ce_o  <= ce_q[1];                 // spare register, placed at the clock buffer
+    ce_q     <= {ce_q[1:0], boot != '0 || (active && !paused)};
+    dp_ce_o  <= ce_q[2];                 // placed at the clock buffer, see timing.xdc
     if (!rst_n_i) begin
       boot <= '0; run <= 1'b0; active <= 1'b0; core_rst_n <= 1'b0; seed_load <= 1'b0;
       quiet <= '0; paused <= 1'b0; go <= 1'b0; dp_ce_o <= 1'b1; ce_q <= '1;
@@ -113,17 +113,23 @@ module bench_core
   logic [P-1:0]    enc_d, flip, out_d;
   logic [P*MB-1:0] ch_d;
 
-  always_ff @(posedge clk_dp_i) dp_rst_n <= core_rst_n;
+  logic            seed_l;
+  logic [31:0]     seed_q;
+  always_ff @(posedge clk_dp_i) begin
+    dp_rst_n <= core_rst_n;
+    seed_l   <= seed_load;
+    seed_q   <= seed;
+  end
 
   nr_encoder u_enc (
-    .clk_i(clk_dp_i), .rst_n_i(dp_rst_n), .seed_load_i(seed_load), .seed_i(seed), .run_i(go),
+    .clk_i(clk_dp_i), .rst_n_i(dp_rst_n), .seed_load_i(seed_l), .seed_i(seed_q), .run_i(go),
     .start_o(src_start), .ready_i(dec_rdy), .valid_o(enc_v), .data_o(enc_d)
   );
 
   noise_gen u_noise (
     .clk_i(clk_dp_i), .tbl_clk_i(clk_i),
     .tbl_we_i(wr && wa[7:4] == 4'h4), .tbl_addr_i(wa[3:0]), .tbl_data_i(wd[19:0]),
-    .seed_load_i(seed_load), .seed_i(seed),
+    .seed_load_i(seed_l), .seed_i(seed_q),
     .valid_i(enc_v && dp_rst_n), .bits_i(enc_d), .valid_o(ch_v), .val_o(ch_d), .flip_o(flip)
   );
 
@@ -133,7 +139,7 @@ module bench_core
   );
 
   err_check u_chk (
-    .clk_i(clk_dp_i), .clear_i(seed_load), .seed_load_i(seed_load), .seed_i(seed),
+    .clk_i(clk_dp_i), .clear_i(seed_l), .seed_load_i(seed_l), .seed_i(seed_q),
     .valid_i(out_v && dp_rst_n), .data_i(out_d),
     .frame_o(fr), .frame_err_o(fe), .bit_err_o(be), .sig_o(sig)
   );
@@ -142,10 +148,10 @@ module bench_core
   logic       raw_v;
   popcount u_pop (.clk_i(clk_dp_i), .valid_i(ch_v && dp_rst_n), .bits_i(flip), .valid_o(raw_v), .count_o(raw_n));
 
-  split_cnt #(.WIDTH(36)) u_src  (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(src_start), .inc_i(1'b1), .q_o({n_unused[3:0], n_src}));
-  split_cnt #(.WIDTH(36)) u_done (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(fr), .inc_i(1'b1), .q_o({n_unused[7:4], n_done}));
-  split_cnt u_iter (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(iter_p), .inc_i(1'b1), .q_o(n_iter));
-  split_cnt #(.IW(7)) u_raw (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(raw_v), .inc_i(raw_n), .q_o(raw_err));
+  split_cnt #(.WIDTH(36)) u_src  (.clk_i(clk_dp_i), .clear_i(seed_l), .en_i(src_start), .inc_i(1'b1), .q_o({n_unused[3:0], n_src}));
+  split_cnt #(.WIDTH(36)) u_done (.clk_i(clk_dp_i), .clear_i(seed_l), .en_i(fr), .inc_i(1'b1), .q_o({n_unused[7:4], n_done}));
+  split_cnt u_iter (.clk_i(clk_dp_i), .clear_i(seed_l), .en_i(iter_p), .inc_i(1'b1), .q_o(n_iter));
+  split_cnt #(.IW(7)) u_raw (.clk_i(clk_dp_i), .clear_i(seed_l), .en_i(raw_v), .inc_i(raw_n), .q_o(raw_err));
 
   // ---- clock measurement ----
   logic        gate_q, gate_e;

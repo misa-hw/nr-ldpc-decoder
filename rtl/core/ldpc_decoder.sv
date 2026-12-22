@@ -28,7 +28,7 @@ module ldpc_decoder
   localparam int C_END = C_WR + 4;
 
   ctl_t ctl_r;             // from the sequencer
-  ctl_t ctl_s;             // one clock ahead of cycle 0, copied by every slot
+  (* keep = "true" *) ctl_t ctl_s [5];   // one clock ahead of cycle 0, four slots each
   ctl_t ctl [C_END+1];
   logic take, ch_frame, rel, done, free;
   logic avail;             // a frame is waiting and there is room for its result
@@ -40,8 +40,8 @@ module ldpc_decoder
   );
 
   always_ff @(posedge clk_i) begin
-    ctl_s  <= rst_n_i ? ctl_r : '0;
-    ctl[0] <= rst_n_i ? ctl_s : '0;
+    for (int g = 0; g < 5; g++) ctl_s[g] <= rst_n_i ? ctl_r : '0;
+    ctl[0] <= rst_n_i ? ctl_s[0] : '0;
     for (int i = 1; i <= C_END; i++) ctl[i] <= rst_n_i ? ctl[i-1] : '0;
   end
 
@@ -87,7 +87,7 @@ module ldpc_decoder
 
   for (genvar s = 0; s < 20; s++) begin : g_slot
     vn_slot #(.S(s), .CI(CI), .CB(CB)) u_slot (
-      .clk_i, .ctl_i(ctl_s),
+      .clk_i, .ctl_i(ctl_s[s/4]),
       .l_we_i(l_we[SRC[s]]), .l_waddr_i(l_wa[SRC[s]]), .l_wd_i(l_wd[SRC[s]]),
       .l_we_o(l_we[s]), .l_waddr_o(l_wa[s]), .l_wd_o(l_wd[s]),
       .code_o(code[s]), .code4_o(code4[s]),

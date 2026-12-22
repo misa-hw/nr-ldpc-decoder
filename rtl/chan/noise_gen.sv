@@ -33,15 +33,18 @@ module noise_gen
     xs128 #(.ID(g)) u_rng (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(en_q), .q_o(rnd[32*g +: 32]));
   end
 
-  logic         twe;
-  logic [3:0]   ta;
-  logic [19:0]  td;
+  // Table writes, one copy for every 8 lanes
+  localparam int NT = (P + 7) / 8;
+  (* keep = "true" *) logic        twe [NT];
+  (* keep = "true" *) logic [3:0]  ta  [NT];
+  (* keep = "true" *) logic [19:0] td  [NT];
 
-  always_ff @(posedge tbl_clk_i) begin
-    twe <= tbl_we_i;
-    ta  <= tbl_addr_i;
-    td  <= tbl_data_i;
-  end
+  always_ff @(posedge tbl_clk_i)
+    for (int g = 0; g < NT; g++) begin
+      twe[g] <= tbl_we_i;
+      ta[g]  <= tbl_addr_i;
+      td[g]  <= tbl_data_i;
+    end
 
   always_ff @(posedge clk_i) begin
     rnd_q   <= rnd;
@@ -62,7 +65,7 @@ module noise_gen
     logic        lt;
     logic [3:0]  s;
     assign s = lt ? i3 : a3;
-    always_ff @(posedge tbl_clk_i) if (twe) tbl[ta] <= td;
+    always_ff @(posedge tbl_clk_i) if (twe[k/8]) tbl[ta[k/8]] <= td[k/8];
     always_ff @(posedge clk_i) begin
       a  <= rnd[20*k +: 4];
       e  <= tbl[a];
