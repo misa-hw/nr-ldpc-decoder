@@ -21,6 +21,7 @@ module err_check
   logic         v, cv, nz_v, nz, last, any, bad;
   logic [6:0]   n_err;
   logic [7:0]   n;
+  logic [3:0]   unused;
 
   xs128 #(.ID(1000)) u_r0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(ref_bits[31:0]));
   xs128 #(.ID(1001)) u_r1 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(ref_bits[63:32]));
@@ -47,6 +48,6 @@ module err_check
   end
 
   split_cnt #(.IW(7))     u_be (.clk_i, .clear_i, .en_i(cv), .inc_i(n_err), .q_o(bit_err_o));
-  split_cnt #(.WIDTH(32)) u_fe (.clk_i, .clear_i, .en_i(frame_o && bad), .inc_i(1'b1), .q_o(frame_err_o));
+  split_cnt #(.WIDTH(36)) u_fe (.clk_i, .clear_i, .en_i(frame_o && bad), .inc_i(1'b1), .q_o({unused, frame_err_o}));
 
 endmodule

@@ -16,7 +16,7 @@ module noise_gen
 
   input  logic            valid_i,
   input  logic [P-1:0]    bits_i,
-  output logic            valid_o,         // 4 clocks later
+  output logic            valid_o,         // 5 clocks later
   output logic [P*MB-1:0] val_o,
   output logic [P-1:0]    flip_o           // hard-decision channel errors
 );
@@ -24,11 +24,13 @@ module noise_gen
   localparam int NG = (P * 20 + 31) / 32;
 
   logic [NG*32-1:0] rnd, rnd_q;
-  logic [P-1:0]     b1, b2, b3;
-  logic [2:0]       v;
+  logic [P-1:0]     b0, b1, b2, b3;
+  logic [3:0]       v;
 
   for (genvar g = 0; g < NG; g++) begin : g_rng
-    xs128 #(.ID(g)) u_rng (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(rnd[32*g +: 32]));
+    (* keep = "true" *) logic en_q;
+    always_ff @(posedge clk_i) en_q <= valid_i;
+    xs128 #(.ID(g)) u_rng (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(en_q), .q_o(rnd[32*g +: 32]));
   end
 
   logic         twe;
@@ -43,16 +45,18 @@ module noise_gen
 
   always_ff @(posedge clk_i) begin
     rnd_q   <= rnd;
-    b1      <= bits_i;
+    b0      <= bits_i;
+    b1      <= b0;
     b2      <= b1;
     b3      <= b2;
-    v       <= {v[1:0], valid_i};
-    valid_o <= v[2];
+    v       <= {v[2:0], valid_i};
+    valid_o <= v[3];
   end
 
   for (genvar k = 0; k < P; k++) begin : g_lane
     (* ram_style = "distributed" *) logic [19:0] tbl [16];
     logic [19:0] e;
+    (* keep = "true" *) logic [3:0] a;
     logic [3:0]  i2, i3, a3;
     logic [15:0] u2;
     logic        lt;
@@ -60,8 +64,9 @@ module noise_gen
     assign s = lt ? i3 : a3;
     always_ff @(posedge tbl_clk_i) if (twe) tbl[ta] <= td;
     always_ff @(posedge clk_i) begin
-      e  <= tbl[rnd_q[20*k +: 4]];
-      i2 <= rnd_q[20*k +: 4];
+      a  <= rnd[20*k +: 4];
+      e  <= tbl[a];
+      i2 <= a;
       u2 <= rnd_q[20*k + 4 +: 16];
       lt <= u2 < e[19:4];
       i3 <= i2;

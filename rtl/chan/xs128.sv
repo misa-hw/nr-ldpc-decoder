@@ -23,11 +23,13 @@ module xs128 #(
   localparam logic [31:0] KW = mix(32'(4*ID + 4)) | 32'd1;
 
   logic [31:0] x, y, z, w, t;
+  (* keep = "true" *) logic load;      // own copy, there are many generators
   assign t   = x ^ (x << 11);
   assign q_o = w;
 
   always_ff @(posedge clk_i) begin
-    if (load_i) begin
+    load <= load_i;
+    if (load) begin
       x <= seed_i ^ KX;
       y <= KY;
       z <= KZ;

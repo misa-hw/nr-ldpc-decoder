@@ -5,7 +5,7 @@ module ldpc_decoder
   import sched_pkg::*;
 #(
   parameter int CI = 3,
-  parameter int CB = 2
+  parameter int CB = 3
 ) (
   input  logic            clk_i,
   input  logic            rst_n_i,
@@ -27,6 +27,7 @@ module ldpc_decoder
   localparam int C_WR  = C_CHK + 6;
   localparam int C_END = C_WR + 4;
 
+  ctl_t ctl_r;             // from the sequencer
   ctl_t ctl_s;             // one clock ahead of cycle 0, copied by every slot
   ctl_t ctl [C_END+1];
   logic take, ch_frame, rel, done, free;
@@ -35,10 +36,11 @@ module ldpc_decoder
   logic [FRAMES-1:0] stable;
 
   seq_ctl u_seq (
-    .clk_i, .rst_n_i, .iters_i, .stop_i, .stable_i(stable), .avail_i(avail), .take_o(take), .ctl_o(ctl_s), .iter_o
+    .clk_i, .rst_n_i, .iters_i, .stop_i, .stable_i(stable), .avail_i(avail), .take_o(take), .ctl_o(ctl_r), .iter_o
   );
 
   always_ff @(posedge clk_i) begin
+    ctl_s  <= rst_n_i ? ctl_r : '0;
     ctl[0] <= rst_n_i ? ctl_s : '0;
     for (int i = 1; i <= C_END; i++) ctl[i] <= rst_n_i ? ctl[i-1] : '0;
   end

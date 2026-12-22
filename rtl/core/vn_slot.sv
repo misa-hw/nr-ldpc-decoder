@@ -79,9 +79,10 @@ module vn_slot
   );
 
   // ---- subtract the old message, quantise ----
-  (* keep = "true" *) logic idle_q4;
+  localparam int NC = (P + 15) / 16;               // control copies, 16 lanes each
+  (* keep = "true" *) logic idle_q4 [NC];
   always_ff @(posedge clk_i) begin
-    idle_q4 <= !(ctl[3].valid && ACT[S][ctl[3].step]) || (S == 1 && ctl[3].step == 2'd0);
+    for (int g = 0; g < NC; g++) idle_q4[g] <= !(ctl[3].valid && ACT[S][ctl[3].step]) || (S == 1 && ctl[3].step == 2'd0);
   end
 
   logic [P-1:0][QB-1:0] q24;           // value - message, offset 24
@@ -90,12 +91,12 @@ module vn_slot
 
   for (genvar k = 0; k < P; k++) begin : g_q
     code_t cd;
-    logic  low;
+    (* keep = "true" *) logic low;
     assign cd = to_code(q24[k]);
     always_ff @(posedge clk_i) begin
       q24[k] <= bias_sub(la[k], nold[k]);
       low    <= cd.ge[2] | (cd.ge[0] & ~cd.ge[1]);
-      if (idle_q4) code_o[k] <= '{sgn: 1'b0, ge: '1};
+      if (idle_q4[k/16]) code_o[k] <= '{sgn: 1'b0, ge: '1};
       else         code_o[k] <= cd;
     end
     // Slot 1 is hidden from row 1 while it works for row 4, its own value is not
@@ -112,7 +113,8 @@ module vn_slot
 
   if (S == 0) begin : g_r4
     logic [P-1:0][MB-1:0] n4old, n4new;
-    logic [P-1:0][QB-1:0] q4, pre;
+    logic [P-1:0][QB-1:0] q4;
+    (* keep = "true" *) logic [P-1:0][QB-1:0] pre;
     logic [P-1:0][2:0]    own4;
     (* keep = "true" *) logic [P-1:0][5:0] nsum;             // offset 32
     logic [4:0]           ra4, wa4;
@@ -215,8 +217,6 @@ module vn_slot
   logic              sel4;
   delay #(.WIDTH(P*3), .N(C_CHK - C_CODE)) u_dc (.clk_i, .d_i(own), .q_o(ownd));
 
-  // Replicated control for groups of 16 lanes
-  localparam int NC = (P + 15) / 16;
   (* keep = "true" *) logic [1:0] ph_q   [NC];
   (* keep = "true" *) logic       load_q [NC];
   always_ff @(posedge clk_i)

@@ -137,7 +137,7 @@ module nr_encoder
     localparam lane_t ER = enc_lanes(r);
     logic [2:0]   shw;
     logic [5:0]   shr;
-    logic         en;
+    (* keep = "true" *) logic en;
     logic [5:0]   rot [3];
     logic [2:0]   wd  [4], wn;            // word, and the one after it for wrapped lanes
     logic [3:0]   v, f;
@@ -225,18 +225,6 @@ module nr_encoder
     for (int i = 1; i < 4; i++) wb_q[i] <= wb_q[i-1];
   end
 
-  // Parity columns 22 to 26
-  logic [P-1:0] pd [5], pq [5];
-  logic [4:0]   pra;
-  assign pd = '{p22y, p23y, p24y, p24y ^ s2y, s4y};
-  for (genvar i = 0; i < 5; i++) begin : g_pmem
-    (* ram_style = "distributed" *) logic [P-1:0] mem [32];
-    always_ff @(posedge clk_i) begin
-      if (rest_v[3]) mem[{wb_q[3], pw[3]}] <= pd[i];
-      pq[i] <= mem[pra];
-    end
-  end
-
   // ---- stage 2: read out ----
   logic       run2;
   logic [4:0] c2;
@@ -275,6 +263,19 @@ module nr_encoder
     end
   end
 
+  // Parity columns 22 to 26
+  logic [P-1:0] pd [5], pq [5];
+  assign pd = '{p22y, p23y, p24y, p24y ^ s2y, s4y};
+  for (genvar i = 0; i < 5; i++) begin : g_pmem
+    (* ram_style = "distributed" *) logic [P-1:0] mem [32];
+    (* keep = "true" *) logic [4:0] pra;
+    always_ff @(posedge clk_i) begin
+      pra <= {rb, w2};
+      if (rest_v[3]) mem[{wb_q[3], pw[3]}] <= pd[i];
+      pq[i] <= mem[pra];
+    end
+  end
+
   logic [9:0]   ira;
   logic [4:0]   psel;
   logic         is_par;
@@ -284,7 +285,6 @@ module nr_encoder
   logic [5:0]   rq [4];
   always_ff @(posedge clk_i) begin
     ira   <= {rb, c2, w2};
-    pra   <= {rb, w2};
     v2    <= {v2[2:0], run2};
     h2    <= {h2[2:0], n2 == '0};
     cq[0] <= c2;

@@ -29,10 +29,12 @@ module bench_core
   logic        start, stop, run, active, paused, hold;
   logic [4:0]  boot;
   logic [3:0]  quiet;
+  logic [1:0]  ce_q;
   logic        booting, seed_load, core_rst_n, go;
   logic        src_start, src_q, all_done, all_sent, drained, limited;
   logic [7:0]  ne_sent, ne_done;
   logic [31:0] n_src, n_done, fe;
+  logic [11:0] n_unused;
   logic [47:0] cycles, waits, raw_err, be, n_iter;
   logic [63:0] sig;
 
@@ -75,10 +77,11 @@ module bench_core
     go       <= run && !all_sent && !hold;
     booting  <= boot != '0;
     busy_o   <= active || boot != '0;
-    dp_ce_o  <= boot != '0 || (active && !paused);
+    ce_q     <= {ce_q[0], boot != '0 || (active && !paused)};
+    dp_ce_o  <= ce_q[1];                 // spare register, placed at the clock buffer
     if (!rst_n_i) begin
       boot <= '0; run <= 1'b0; active <= 1'b0; core_rst_n <= 1'b0; seed_load <= 1'b0;
-      quiet <= '0; paused <= 1'b0; go <= 1'b0; dp_ce_o <= 1'b1;
+      quiet <= '0; paused <= 1'b0; go <= 1'b0; dp_ce_o <= 1'b1; ce_q <= '1;
     end else begin
       seed_load <= boot != '0 && !boot[4];
       quiet     <= (drained && !go && active) ? quiet + 4'(quiet != '1) : '0;
@@ -139,20 +142,20 @@ module bench_core
   logic       raw_v;
   popcount u_pop (.clk_i(clk_dp_i), .valid_i(ch_v && dp_rst_n), .bits_i(flip), .valid_o(raw_v), .count_o(raw_n));
 
-  split_cnt #(.WIDTH(32)) u_src  (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(src_start), .inc_i(1'b1), .q_o(n_src));
-  split_cnt #(.WIDTH(32)) u_done (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(fr), .inc_i(1'b1), .q_o(n_done));
+  split_cnt #(.WIDTH(36)) u_src  (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(src_start), .inc_i(1'b1), .q_o({n_unused[3:0], n_src}));
+  split_cnt #(.WIDTH(36)) u_done (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(fr), .inc_i(1'b1), .q_o({n_unused[7:4], n_done}));
   split_cnt u_iter (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(iter_p), .inc_i(1'b1), .q_o(n_iter));
   split_cnt #(.IW(7)) u_raw (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(raw_v), .inc_i(raw_n), .q_o(raw_err));
 
   // ---- clock measurement ----
   logic        gate_q, gate_e;
   logic [31:0] clk_cnt, clk_per_gate;
-  split_cnt #(.WIDTH(32)) u_clk (.clk_i, .clear_i(gate_e || !rst_n_i), .en_i(1'b1), .inc_i(1'b1), .q_o(clk_cnt));
+  split_cnt #(.WIDTH(36)) u_clk (.clk_i, .clear_i(gate_e || !rst_n_i), .en_i(1'b1), .inc_i(1'b1), .q_o({n_unused[11:8], clk_cnt}));
   always_ff @(posedge clk_i) begin
     gate_q <= gate_i;
     gate_e <= gate_q != gate_i;
     if (!rst_n_i)    clk_per_gate <= '0;
-    else if (gate_e) clk_per_gate <= clk_cnt + 32'd2;   // clear and output lag
+    else if (gate_e) clk_per_gate <= clk_cnt + 32'd5;   // clear and output lag
   end
 
   // ---- read back, all counters sampled in the same clock ----

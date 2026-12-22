@@ -23,7 +23,7 @@ module seq_ctl
   logic [4:0]    fw;
   logic          end_row, end_it, end_q, end_q2;
   logic [FW-1:0] fr_e, fr_q, fr_q2;
-  logic          e_load, e_last;
+  logic          e_load, e_last, c_last, c_first, c_late, c_stop;
   logic [2:0]    e_ibuf;
   logic [5:0]    e_it, iters_q;
 
@@ -71,9 +71,13 @@ module seq_ctl
     last_it   <= iters_q - 1'b1;
     late_it   <= (iters_q > 6'd4) ? iters_q - 6'd4 : '0;
     nxt_busy  <= busy[fr_q];
-    nxt_last  <= !busy[fr_q] || it[fr_q] == last_it || (stop_i && stable_i[fr_q] && it[fr_q] > 6'd1);
-    nxt_first <= it[fr_q] == '0;
-    nxt_late  <= it[fr_q] >= late_it;
+    c_last    <= e_load ? last_it == '0 : e_it == last_it;
+    c_first   <= e_load;
+    c_late    <= e_load ? late_it == '0 : e_it >= late_it;
+    c_stop    <= stop_i && !e_load && e_it > 6'd1;
+    nxt_last  <= !busy[fr_q] || c_last || (c_stop && stable_i[fr_q]);
+    nxt_first <= c_first;
+    nxt_late  <= c_late;
     if (!rst_n_i) begin
       end_it <= 1'b0;
       end_q <= 1'b0;
