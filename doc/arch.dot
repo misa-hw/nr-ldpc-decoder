@@ -1,7 +1,6 @@
 digraph nr_ldpc {
-  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=13, nodesep=0.3, ranksep=0.42,
-         splines=spline, bgcolor="white", pad=0.25, newrank=true, labelloc=t, labeljust=l,
-         label=<<b>5G NR LDPC decoder with its own test system</b>  ·  xc7a100t-1  ·  one code: base graph 1, Z = 384, rate 0.88<br align="left"/>312.5 MHz  ·  10.1 Gb/s coded, 10 iterations  ·  20 million frames on the board equal the software model bit for bit<br align="left"/>>];
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=13, nodesep=0.3, ranksep=0.5,
+         splines=spline, bgcolor="white", pad=0.2, newrank=true];
   node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12,
          fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.13,0.08"];
   edge  [fontname="DejaVu Sans", fontsize=10, color="#57606A", arrowsize=0.7, fontcolor="#57606A"];
@@ -9,29 +8,33 @@ digraph nr_ldpc {
   pc [label="PC\nldpc.py: speed, verify, demo\nC++ twin of the whole chip", fillcolor="#F6F8FA", style="filled", color="#8C959F"];
 
   subgraph cluster_host {
-    label="host clock 50 MHz"; style="rounded,filled"; fillcolor="#FFF1E5"; color="#FB8F44"; fontcolor="#BC4C00";
+    label="host clock 50 MHz"; labeljust=l; style="rounded,filled"; fillcolor="#FFF1E5"; color="#FB8F44"; fontcolor="#BC4C00";
     host  [label="host_if\nUART 1 Mbaud, registers"];
     guard [label="xadc_mon, thermal_guard\nno heat sink: pause at 80 °C"];
   }
   subgraph cluster_ctl {
-    label="core clock"; style="rounded,filled"; fillcolor="#FFF8C5"; color="#D4A72C"; fontcolor="#7D4E00";
+    label="core clock 312.5 MHz"; labeljust=r; style="rounded,filled"; fillcolor="#FFF8C5"; color="#D4A72C"; fontcolor="#7D4E00";
     ctl  [label="bench_core\nrun control, cycle counter"];
     ramp [label="clk_ramp + BUFGCE\n1/8 to full rate in 0.8 ms\nno 7 A load step", color="#CF222E"];
   }
   subgraph cluster_dp {
-    label="gated core clock"; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
+    label="gated core clock"; labeljust=r; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
     enc   [label="nr_encoder\nrandom bits, 5G parity"];
     noise [label="noise_gen\nquantised AWGN\nP values per clock"];
-    dec   [label=<<b>ldpc_decoder</b><br/>P = 48 rows of 20 edges<br/>per clock, every clock<br/>(decoder.svg)>, fillcolor="#FBEFFF", color="#8250DF", penwidth=2];
+    dec   [label=<<b>ldpc_decoder</b><br/>P = 48 rows of 20 edges<br/>per clock, every clock>, fillcolor="#FBEFFF", color="#8250DF", penwidth=2];
     chk   [label="err_check\nerror counts, 64-bit\nsignature of every bit"];
   }
 
+  {rank=same; pc; host; guard}
+  {rank=same; ctl; ramp}
+  {rank=same; enc; noise; dec; chk}
   pc -> host [dir=both];
-  host -> ctl [dir=both, label="xpm_cdc"];
-  guard -> ramp [style=dashed, label="xpm_cdc"];
+  host -> guard [style=invis];
+  host -> ctl [dir=both, label=" xpm_cdc"];
+  guard -> ramp [style=dashed, label=" xpm_cdc"];
   ctl -> ramp [style=dashed];
-  ctl -> enc [label="seed"];
-  ramp -> enc [style=dashed, label="clock", color="#CF222E", fontcolor="#CF222E"];
+  ctl -> enc [label="seed "];
+  ramp -> dec [style=dashed, lhead=cluster_dp, label=" clock", color="#CF222E", fontcolor="#CF222E"];
   enc -> noise -> dec -> chk;
-  chk -> ctl [constraint=false];
+  ctl -> chk [dir=back, constraint=false, label="counters"];
 }

@@ -1,15 +1,14 @@
 digraph decoder {
-  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=13, nodesep=0.3, ranksep=0.42,
-         splines=spline, bgcolor="white", pad=0.25, newrank=true, labelloc=t, labeljust=l,
-         label=<<b>ldpc_decoder</b>  ·  4 frames interleaved, so the 23 clock pipeline never stalls>];
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=13, nodesep=0.45, ranksep=0.5,
+         splines=spline, bgcolor="white", pad=0.2, newrank=true];
   node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12,
          fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.13,0.08"];
   edge  [fontname="DejaVu Sans", fontsize=10, color="#57606A", arrowsize=0.7, fontcolor="#57606A"];
 
-  ch   [label="ch_buf\nchannel values\n8 frames"];
   seq  [label="seq_ctl\nrows 1+4, 0, 2, 3\nearly stop"];
+  ch   [label="ch_buf\nchannel values\n8 frames"];
   subgraph cluster_slot {
-    label="vn_slot × 20, P = 48 lanes each"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
+    label="vn_slot × 20, P = 48 lanes each"; labeljust=l; labelloc=b; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
     post [label="post_mem (LUT RAM)\n5-bit values"];
     msg  [label="msg_mem (block RAM)\n3-bit messages,\nstored as 4 bits"];
     mux  [label="4:1 alignment mux\ninstead of a\nbarrel shifter"];
@@ -20,15 +19,19 @@ digraph decoder {
   cnu  [label="cnu × P\n20 inputs, no sorting:\nall reach level k?\nat most one misses it?", color="#8250DF", penwidth=2];
   hard [label="hard_out\nreorder"];
 
-  ch -> msg;
+  {rank=same; seq; ch}
+  {rank=same; post; msg}
+  {rank=same; sub; cnu}
+  {rank=same; dsp; hard}
   seq -> post [style=dashed];
   seq -> msg [style=dashed];
+  ch -> msg;
   post -> mux -> sub;
   msg -> sub;
-  sub -> cnu [label="20 × P × 4 bit"];
+  sub -> cnu;
   sub -> dly -> dsp;
-  cnu -> dsp [label="new message"];
+  cnu -> dsp [label=" new message"];
   cnu -> msg [constraint=false];
-  dsp -> post [constraint=false, label="to the slot that needs the column next", color="#8250DF", fontcolor="#8250DF"];
+  dsp -> post [constraint=false, label="to the slot that needs\nthe column next", color="#8250DF", fontcolor="#8250DF"];
   dsp -> hard;
 }
