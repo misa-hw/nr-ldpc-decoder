@@ -9,7 +9,7 @@ VERIBLE ?= $(HOME)/tools/verible/bin
 # Placed and routed for BUILD_MHZ, then set to the clock it really meets
 LANES     ?= 48
 BUILD_MHZ ?= 312.5
-CORE_MHZ  ?= 312.5
+CORE_MHZ  ?= 306.25
 OUT       ?= build/p$(LANES)
 PLACE    ?= Explore
 ROUTE    ?= Explore
@@ -26,7 +26,7 @@ SEEDS ?= 1
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
 
-.PHONY: gen model test-model reference sim fast-sim regress synth impl retune repair bit project prog unload demo measure gui lint doc clean
+.PHONY: gen model test-model reference sim fast-sim regress synth impl retune release bit project prog unload demo measure gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -82,9 +82,15 @@ impl: | build
 retune: | build
 	$(VIVADO) cd build && $(BATCH) -log retune.log -source ../scripts/retune.tcl -tclargs ../$(OUT) $(CORE_MHZ)
 
-# By hand, for the released build only: git checkout b4720c3, make synth impl, then this
-repair: | build
-	$(VIVADO) cd build && $(BATCH) -log repair.log -source ../scripts/repair.tcl -tclargs ../$(OUT)
+# Builds bitstream/ldpc_top.bit again, about an hour: the commit it came from, then the
+# repair of its last two paths, which only fits this one placement
+RELEASE := b4720c3
+release: | build
+	test -d build/release || git worktree add --detach build/release $(RELEASE)
+	$(MAKE) -C build/release synth impl OUT=build/p48
+	$(VIVADO) cd build && $(BATCH) -log repair.log -source ../scripts/repair.tcl -tclargs release/build/p48
+	$(MAKE) retune OUT=build/release/build/p48 CORE_MHZ=312.5
+	cmp -i 200 build/release/build/p48/ldpc_top.bit bitstream/ldpc_top.bit && echo "same bitstream as in the repository"
 
 bit: synth
 	$(MAKE) impl

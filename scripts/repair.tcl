@@ -1,6 +1,5 @@
 # Closes the last two of 219,687 setup paths of the released build by hand, 45 and 30 ps
-# late after routing at 312.5 MHz. The names belong to the build of commit b4720c3.
-# vivado -mode batch -source scripts/repair.tcl -tclargs OUT_DIR
+# late after routing at 312.5 MHz. Only for that one build, see "make release".
 lassign $argv out
 set_param general.maxThreads 4
 open_checkpoint $out/routed.dcp

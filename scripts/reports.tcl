@@ -15,5 +15,5 @@ report_power -file $out/power.rpt
 set wns [get_property SLACK [get_timing_paths -delay_type max]]
 set whs [get_property SLACK [get_timing_paths -delay_type min]]
 puts "WNS $wns WHS $whs"
+if {$wns < 0 || $whs < 0} { error "timing not met, no bitstream" }
 write_bitstream -force $out/ldpc_top.bit
-if {$wns < 0 || $whs < 0} { error "timing not met" }
