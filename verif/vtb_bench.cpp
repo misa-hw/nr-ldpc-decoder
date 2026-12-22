@@ -1,0 +1,47 @@
+// Fast regression bench: runs bench_core and compares every counter and the
+// signature with the software twin.  +args: ebn0 iters frames seed
+#include <cstdio>
+#include <cstdlib>
+#include "Vbench_core.h"
+#include "chip_model.hpp"
+#include "verilated.h"
+
+static Vbench_core *d;
+static uint64_t t;
+static void clk() { d->clk_i = 0; d->eval(); d->clk_i = 1; d->eval(); t++; }
+static void wr(int a, uint32_t v) { d->wr_i = 1; d->addr_i = a; d->wdata_i = v; clk(); d->wr_i = 0; for (int i = 0; i < 4; i++) clk(); }
+static uint32_t rd(int a) { d->rd_i = 1; d->addr_i = a; clk(); d->rd_i = 0; for (int i = 0; i < 4; i++) clk(); return d->rdata_o; }
+static uint64_t rd64(int a) { uint64_t l = rd(a); return l | uint64_t(rd(a + 1)) << 32; }
+
+int main(int argc, char **argv) {
+  double ebn0 = argc > 1 ? atof(argv[1]) : 4.0;
+  int iters = argc > 2 ? atoi(argv[2]) : 10, frames = argc > 3 ? atoi(argv[3]) : 20;
+  uint32_t seed = argc > 4 ? strtoul(argv[4], 0, 0) : 1;
+  d = new Vbench_core;
+  d->rst_n_i = 0; d->wr_i = d->rd_i = d->gate_i = 0;
+  for (int i = 0; i < 40; i++) clk();
+  d->rst_n_i = 1;
+  for (int i = 0; i < 10; i++) clk();
+  int lanes = rd(1) & 255;
+
+  Quant q;
+  double p[16];
+  uint32_t tbl[16];
+  channel_pmf(ebn0, q, p);
+  alias_table(p, tbl);
+  for (int i = 0; i < 16; i++) wr(0x40 + i, tbl[i]);
+  wr(3, iters); wr(4, seed); wr(5, frames); wr(2, 1);
+  uint64_t t0 = t, limit = t + 20000 + uint64_t(frames) * 1200 + uint64_t(frames) * iters * 48;
+  while (d->busy_o && t < limit) clk();
+  bool hung = d->busy_o;
+  wr(6, 0);
+
+  ChipModel m(load_graph("model/bg1_z384.txt"), q, lanes, seed, tbl);
+  for (int f = 0; f < frames; f++) { m.generate(); m.decode(iters); }
+  auto &s = m.stats();
+  uint64_t fr = rd(0x10), fe = rd(0x11), be = rd64(0x12), raw = rd64(0x14), cyc = rd64(0x16), sig = rd64(0x18);
+  bool ok = !hung && fr == s.frames && fe == s.frame_err && be == s.bit_err && raw == s.raw_err && sig == s.sig && fr > 0;
+  printf("%s P=%d ebn0=%.2f iters=%d seed=%u frames %lu/%lu ferr %lu/%lu berr %lu/%lu raw %lu/%lu sig %016lx/%016lx cycles %lu (%.1f per frame)\n",
+         ok ? "PASS" : "FAIL", lanes, ebn0, iters, seed, fr, s.frames, fe, s.frame_err, be, s.bit_err, raw, s.raw_err, sig, s.sig, cyc, double(cyc) / frames);
+  return !ok;
+}

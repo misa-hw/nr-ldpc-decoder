@@ -1,0 +1,15 @@
+/vivado/
+/build/
+/sim/
+.Xil/
+xsim.dir/
+*.jou
+*.log
+*.pb
+*.wdb
+*.str
+webtalk*
+usage_statistics_webtalk.*
+hs_err_pid*
+__pycache__/
+*.pyc

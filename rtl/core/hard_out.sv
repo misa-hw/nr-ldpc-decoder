@@ -1,0 +1,100 @@
+// Hard decisions leave the slots all at once. They are stored per slot and read
+// out as a stream of information bits in natural order.
+module hard_out
+  import nr_pkg::*;
+  import sched_pkg::*;
+(
+  input  logic         clk_i,
+  input  logic         rst_n_i,
+  input  logic         we_i    [20],
+  input  logic [6:0]   waddr_i [20],
+  input  logic [P-1:0] wd_i    [20],
+  input  logic         frame_i,        // a frame has been written completely
+  output logic         free_o,         // its buffer can be used again
+  output logic         valid_o,
+  output logic [P-1:0] data_o
+);
+
+  logic [3:0] pend;
+  logic       run, fin;
+  logic [2:0] rbuf;
+  logic [4:0] col;
+  logic [3:0] n;
+  logic [2:0] w;
+
+  localparam int LAT = 5;
+  logic [6:0]     ra;
+  logic [LAT-1:0] v, h;
+  logic [4:0]     slot_q [LAT];
+  logic [5:0]     rot_q  [LAT];
+
+  assign fin = run && col == 5'd21 && n == 4'(W);
+
+  always_ff @(posedge clk_i) begin
+    free_o <= 1'b0;
+    if (!rst_n_i) begin
+      pend <= '0; run <= 1'b0; rbuf <= '0; col <= '0; n <= '0; w <= '0;
+    end else begin
+      pend <= pend + 4'(frame_i) - 4'(fin);
+      if (!run) begin
+        run <= pend != '0;
+        col <= '0;
+        n   <= '0;
+        w   <= 3'(HARD_SHIFT[0] / P);
+      end else begin
+        n <= n + 1'b1;
+        w <= (w == 3'(W - 1)) ? '0 : w + 1'b1;
+        if (n == 4'(W)) begin
+          n   <= '0;
+          col <= col + 1'b1;
+          w   <= 3'(HARD_SHIFT[(col == 5'd21) ? 0 : col + 1] / P);
+        end
+        if (fin) begin
+          run    <= 1'b0;
+          rbuf   <= rbuf + 1'b1;
+          free_o <= 1'b1;
+        end
+      end
+    end
+  end
+
+  always_ff @(posedge clk_i) begin
+    ra        <= {HARD_SEL[col], rbuf, w};
+    v         <= {v[LAT-2:0], run};
+    h         <= {h[LAT-2:0], n == '0};
+    slot_q[0] <= HARD_SLOT[col];
+    rot_q[0]  <= 6'(HARD_SHIFT[col] % P);
+    for (int i = 1; i < LAT; i++) begin
+      slot_q[i] <= slot_q[i-1];
+      rot_q[i]  <= rot_q[i-1];
+    end
+  end
+
+  logic [P-1:0] q [20];
+  for (genvar s = 0; s < 20; s++) begin : g_mem
+    if (HARD[s][3]) begin : g_used
+      (* ram_style = "block" *) logic [P-1:0] mem [128];
+      logic [P-1:0] ql;
+      always_ff @(posedge clk_i) begin
+        if (we_i[s]) mem[waddr_i[s]] <= wd_i[s];
+        ql   <= mem[ra];
+        q[s] <= ql;
+      end
+    end else begin : g_none
+      assign q[s] = '0;
+    end
+  end
+
+  logic [P-1:0] m1 [5];
+  logic [P-1:0] m2;
+  always_ff @(posedge clk_i) begin
+    for (int g = 0; g < 5; g++) m1[g] <= q[4*g + int'(slot_q[2][1:0])];
+    m2 <= m1[slot_q[3][4:2]];
+  end
+
+  aligner u_align (
+    .clk_i, .valid_i(v[LAT-1]), .head_i(h[LAT-1]), .rot_i(rot_q[LAT-1]), .data_i(m2),
+    .valid_o, .data_o
+  );
+
+endmodule

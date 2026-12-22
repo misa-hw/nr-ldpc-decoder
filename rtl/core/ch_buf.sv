@@ -1,0 +1,102 @@
+// Channel values of the waiting frames: six block RAM buses for the slots and a
+// small memory for the row 4 parity column.
+module ch_buf
+  import nr_pkg::*;
+  import sched_pkg::*;
+(
+  input  logic            clk_i,
+  input  logic            rst_n_i,
+  // P values per clock, columns 2 to 26 in order, each already in the check
+  // order of the row that uses it first
+  input  logic            valid_i,
+  input  logic [P*MB-1:0] data_i,
+  output logic            frame_o,          // a complete frame was written
+  // slot side
+  input  ctl_t            rctl_i,
+  output logic [P*MB-1:0] bus_o [6],        // 3 clocks after rctl_i
+  // row 4
+  input  ctl_t            ctl0_i,
+  output code_t           par_o [P]         // 5 clocks after ctl0_i
+);
+
+  logic [4:0] col;
+  logic [2:0] word, wbuf;
+
+  always_ff @(posedge clk_i) begin
+    frame_o <= 1'b0;
+    if (!rst_n_i) begin
+      col  <= 5'd2;
+      word <= '0;
+      wbuf <= '0;
+    end else if (valid_i) begin
+      word <= word + 1'b1;
+      if (word == 3'(W - 1)) begin
+        word <= '0;
+        col  <= col + 1'b1;
+        if (col == 5'd26) begin
+          col     <= 5'd2;
+          wbuf    <= wbuf + 1'b1;
+          frame_o <= 1'b1;
+        end
+      end
+    end
+  end
+
+  logic            v_q;
+  logic [2:0]      bus_q;
+  logic [7:0]      wa_q, ra_q;
+  logic [P*MB-1:0] d_q;
+
+  always_ff @(posedge clk_i) begin
+    v_q   <= valid_i && rst_n_i;
+    bus_q <= COL_BUS[col];
+    wa_q  <= {COL_WIN[col], wbuf, word};
+    d_q   <= data_i;
+    ra_q  <= {rctl_i.step, rctl_i.ibuf, rctl_i.word};
+  end
+
+  for (genvar b = 0; b < 6; b++) begin : g_bus
+    (* ram_style = "block" *) logic [P*MB-1:0] mem [256];
+    logic [P*MB-1:0] q;
+    always_ff @(posedge clk_i) begin
+      if (v_q && bus_q == 3'(b)) mem[wa_q] <= d_q;
+      q        <= mem[ra_q];
+      bus_o[b] <= q;
+    end
+  end
+
+  // Column 26 only ever feeds row 4, so its sign and level are all that is kept
+  (* ram_style = "distributed" *) logic [P*3-1:0] pmem [64];
+  (* ram_style = "distributed" *) logic [P*3-1:0] pcur [32];
+  logic [P*3-1:0] pd, pq, pr, pr2, pr3;
+  logic [5:0]     pra;
+  logic [4:0]     pwa, pwa_q, cra;
+  logic           pwe, pwe_q;
+
+  always_comb
+    for (int k = 0; k < P; k++) begin
+      automatic code_t c;
+      c = to_code(6'({~d_q[MB*k+3], d_q[MB*k +: 3]}));
+      pd[3*k +: 3] = {c.sgn, therm2bin(c.ge)};
+    end
+
+  always_ff @(posedge clk_i) begin
+    if (v_q && bus_q == 3'd6) pmem[wa_q[5:0]] <= pd;
+    pra   <= {ctl0_i.ibuf, ctl0_i.word};
+    pwe   <= ctl0_i.load && ctl0_i.step == 2'd3;
+    pwa   <= ctl0_i.fw;
+    pq    <= pmem[pra];
+    pwe_q <= pwe;
+    pwa_q <= pwa;
+    if (pwe_q) pcur[pwa_q] <= pq;
+    cra   <= ctl0_i.fw;
+    pr    <= pcur[cra];
+    pr2   <= pr;
+    pr3   <= pr2;
+    for (int k = 0; k < P; k++) begin
+      par_o[k].sgn <= pr3[3*k+2];
+      par_o[k].ge  <= {&pr3[3*k +: 2], pr3[3*k+1], |pr3[3*k +: 2]};
+    end
+  end
+
+endmodule

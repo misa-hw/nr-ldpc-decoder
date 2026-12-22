@@ -1,0 +1,38 @@
+// Die temperature and core voltage from the on-chip ADC, 16 samples averaged.
+module xadc_mon (
+  input  logic        clk_i,
+  input  logic        rst_n_i,
+  output logic [15:0] temp_o,
+  output logic [15:0] vccint_o
+);
+
+  logic [4:0]  ch;
+  logic        eoc, drdy;
+  logic [15:0] d;
+  logic [6:0]  ch_q;
+
+  XADC #(
+    .INIT_40(16'h1000),          // average 16
+    .INIT_41(16'h21A0),          // continuous sequence, no alarms
+    .INIT_42(16'h0400),
+    .INIT_48(16'h0300),          // temperature, VCCINT
+    .INIT_49(16'h0000),
+    .INIT_4A(16'h0300)
+  ) u_xadc (
+    .DCLK(clk_i), .RESET(!rst_n_i), .DEN(eoc), .DADDR({2'b00, ch}), .DWE(1'b0), .DI(16'h0),
+    .DO(d), .DRDY(drdy), .CHANNEL(ch), .EOC(eoc), .EOS(), .BUSY(),
+    .CONVST(1'b0), .CONVSTCLK(1'b0), .VP(1'b0), .VN(1'b0), .VAUXP(16'h0), .VAUXN(16'h0),
+    .ALM(), .OT(), .MUXADDR(), .JTAGBUSY(), .JTAGLOCKED(), .JTAGMODIFIED()
+  );
+
+  always_ff @(posedge clk_i) begin
+    if (!rst_n_i) begin
+      temp_o <= '0; vccint_o <= '0; ch_q <= '0;
+    end else begin
+      if (eoc) ch_q <= {2'b00, ch};
+      if (drdy && ch_q == 7'd0) temp_o   <= d;
+      if (drdy && ch_q == 7'd1) vccint_o <= d;
+    end
+  end
+
+endmodule

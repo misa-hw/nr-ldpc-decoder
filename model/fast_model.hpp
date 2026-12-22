@@ -1,0 +1,92 @@
+// AVX2 version of the same decoder, 32 checks at a time. Used for the CPU
+// comparison, error-rate curves and long runs; checked against RefDecoder.
+#pragma once
+#include <immintrin.h>
+#include "nr_model.hpp"
+
+class FastDecoder {
+ public:
+  FastDecoder(const Graph &g, const Quant &q) : q_(q) {
+    for (int r = 0; r < ROWS; r++) {
+      deg_[r] = g[r].size();
+      for (int a = 0; a < deg_[r]; a++) e_[r][a] = g[r][a];
+    }
+    for (int k = 0; k < 3; k++) thr_[k] = _mm256_set1_epi8(q.thr[k] - 1);
+    hi_ = _mm256_set1_epi8((1 << (q.lb - 1)) - 1);
+    lo_ = _mm256_set1_epi8(-(1 << (q.lb - 1)));
+  }
+  // Channel values are written here, column by column, then decode().
+  int8_t *channel(int col) { return l_[col]; }
+
+  void decode(int iters) {
+    for (int c = 0; c < COLS; c++) std::memcpy(l_[c] + Z, l_[c], Z);
+    std::memset(r_, 0, sizeof(r_));
+    for (int it = 0; it < iters; it++) {
+      const int *m = q_.mag[q_.phase(it, iters)];
+      v0_ = _mm256_set1_epi8(m[0]);
+      for (int k = 0; k < 3; k++) dv_[k] = _mm256_set1_epi8(m[k + 1] - m[k]);
+      std::memcpy(old0_, l_[0], 2 * Z);
+      row<4>();
+      row<1>();
+      row<0>();
+      row<2>();
+      row<3>();
+    }
+  }
+  bool bit(int col, int i) const { return l_[col][i] < 0; }
+  const int8_t *app(int col) const { return l_[col]; }
+
+ private:
+  using V = __m256i;
+  static V ld(const int8_t *p) { return _mm256_loadu_si256((const V *)p); }
+  static void st(int8_t *p, V v) { _mm256_storeu_si256((V *)p, v); }
+
+  template <int R> void row() {
+    const int d = deg_[R];
+    const V z = _mm256_setzero_si256(), ones = _mm256_set1_epi8(-1);
+    for (int w = 0; w < Z; w += 32) {
+      V q[19], t[19][3], all[3] = {ones, ones, ones}, one[3] = {ones, ones, ones}, s = z;
+      for (int a = 0; a < d; a++) {
+        const int8_t *src = R == 1 && e_[R][a].col == 0 ? old0_ : l_[e_[R][a].col];
+        V x = _mm256_sub_epi8(ld(src + e_[R][a].shift + w), ld(r_[R][a] + w));
+        V mag = _mm256_xor_si256(x, _mm256_cmpgt_epi8(z, x));
+        q[a] = x;
+        s = _mm256_xor_si256(s, x);
+        for (int k = 0; k < 3; k++) {
+          t[a][k] = _mm256_cmpgt_epi8(mag, thr_[k]);
+          one[k] = _mm256_or_si256(_mm256_and_si256(one[k], t[a][k]), all[k]);
+          all[k] = _mm256_and_si256(all[k], t[a][k]);
+        }
+      }
+      for (int a = 0; a < d; a++) {
+        V m = v0_;
+        for (int k = 0; k < 3; k++)
+          m = _mm256_add_epi8(m, _mm256_and_si256(dv_[k], _mm256_or_si256(all[k], _mm256_andnot_si256(t[a][k], one[k]))));
+        V sg = _mm256_cmpgt_epi8(z, _mm256_xor_si256(s, q[a]));
+        m = _mm256_sub_epi8(_mm256_xor_si256(m, sg), sg);
+        V y = _mm256_add_epi8(q[a], m);
+        if (R == 4 && a == 0) y = _mm256_sub_epi8(m, ld(r_[4][0] + w));
+        if (R == 1 && a == 0) y = _mm256_add_epi8(y, ld(delta_ + e_[1][0].shift + w));
+        if (!(R == 4 && a != 1)) y = _mm256_max_epi8(lo_, _mm256_min_epi8(hi_, y));
+        st(out_[a] + w, y);
+        if (!(R == 4 && a == 2)) st(r_[R][a] + w, m);
+      }
+    }
+    for (int a = 0; a < d; a++) {
+      if (R == 4 && a == 2) continue;
+      int8_t *dst = R == 4 && a == 0 ? delta_ : l_[e_[R][a].col];
+      int s = e_[R][a].shift;
+      std::memcpy(dst + s, out_[a], Z - s);
+      std::memcpy(dst, out_[a] + Z - s, s);
+      std::memcpy(dst + Z, dst, Z);
+    }
+  }
+
+  Quant q_;
+  int deg_[ROWS];
+  Edge e_[ROWS][19];
+  V thr_[3], dv_[3], v0_, hi_, lo_;
+  alignas(32) int8_t l_[COLS][2 * Z];
+  alignas(32) int8_t r_[ROWS][19][Z];
+  alignas(32) int8_t old0_[2 * Z], delta_[2 * Z], out_[19][Z];
+};

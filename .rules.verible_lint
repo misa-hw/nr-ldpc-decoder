@@ -1,0 +1,5 @@
+-line-length
+-explicit-parameter-storage-type
+-unpacked-dimensions-range-ordering
+-parameter-name-style
+-always-ff-non-blocking
