@@ -105,7 +105,7 @@ def run(tb, test, seed, verbosity="UVM_LOW", gui=False, waves=False, extra=""):
             break
     if f"Running test {test}" not in txt:
         txt += "\nERROR: [sim.py] log does not show the requested test\n"
-    ok = "TEST PASSED" in txt and not re.search(r"UVM_FATAL @|^Fatal:|ERROR: \[", txt, re.M)
+    ok = "TEST PASSED" in txt and not re.search(r"UVM_(FATAL|ERROR) @|UVM_(FATAL|ERROR) .*@ \d|^(Fatal|Error):|ERROR: \[", txt, re.M)
     if ok and not (gui or waves):
         shutil.rmtree(wd)
     return ok, log
@@ -144,6 +144,8 @@ def cmd_regress(a):
             continue
         n = int(line[2]) if len(line) > 2 else 1
         jobs += [(tb, test) for _ in range(n * a.seeds)]
+    if not jobs:
+        sys.exit("no tests selected")
     tbs = sorted({tb for tb, _ in jobs})
     for tb in tbs:
         if not build(tb):

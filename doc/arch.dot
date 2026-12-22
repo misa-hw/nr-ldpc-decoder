@@ -1,7 +1,7 @@
 digraph nr_ldpc {
   graph [rankdir=LR, fontname="DejaVu Sans", fontsize=13, nodesep=0.3, ranksep=0.42,
          splines=spline, bgcolor="white", pad=0.25, newrank=true, labelloc=t, labeljust=l,
-         label=<<b>5G NR LDPC decoder with its own test system</b>  ·  xc7a100t-1  ·  one code: base graph 1, Z = 384, rows 0 to 4>];
+         label=<<b>5G NR LDPC decoder with its own test system</b>  ·  xc7a100t-1  ·  one code: base graph 1, Z = 384, rate 0.88<br align="left"/>312.5 MHz  ·  10.1 Gb/s coded, 10 iterations  ·  20 million frames on the board equal the software model bit for bit<br align="left"/>>];
   node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12,
          fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.13,0.08"];
   edge  [fontname="DejaVu Sans", fontsize=10, color="#57606A", arrowsize=0.7, fontcolor="#57606A"];

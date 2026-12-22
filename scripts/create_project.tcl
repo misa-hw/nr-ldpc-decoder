@@ -19,6 +19,15 @@ source $root/scripts/clock_ip.tcl
 make_clock_ip $proj_dir/ip $mhz
 create_ip_run [get_ips]
 
-set_property strategy Flow_PerfOptimized_high [get_runs synth_1]
+# Same settings as synth.tcl. One thread, more need too much memory for this design
+set_property STEPS.SYNTH_DESIGN.TCL.PRE $root/scripts/one_thread.tcl [get_runs synth_1]
+set_property -dict {
+  STEPS.SYNTH_DESIGN.ARGS.DIRECTIVE                  PerformanceOptimized
+  STEPS.SYNTH_DESIGN.ARGS.RESOURCE_SHARING           off
+  STEPS.SYNTH_DESIGN.ARGS.KEEP_EQUIVALENT_REGISTERS  true
+  STEPS.SYNTH_DESIGN.ARGS.CONTROL_SET_OPT_THRESHOLD  16
+  STEPS.SYNTH_DESIGN.ARGS.SHREG_MIN_SIZE             5
+  STEPS.SYNTH_DESIGN.ARGS.FLATTEN_HIERARCHY          rebuilt
+} [get_runs synth_1]
 set_property strategy Performance_ExplorePostRoutePhysOpt [get_runs impl_1]
 puts "Project created: $proj_dir/nr_ldpc.xpr (P=$lanes, $mhz MHz)"

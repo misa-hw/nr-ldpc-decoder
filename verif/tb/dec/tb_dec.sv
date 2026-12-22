@@ -1,5 +1,6 @@
 module tb_dec;
   import uvm_pkg::*;
+  `include "uvm_macros.svh"
   import nr_pkg::*;
   import nr_tb_pkg::*;
 
@@ -24,7 +25,7 @@ module tb_dec;
     @(posedge clk) disable iff (!llr.rst_n)
     dut.ctl[0].valid && !(dut.ctl[0].last && dut.ctl[0].step == 2'd3) |-> ##(FRAMES * W) dut.ctl[0].valid;
   endproperty
-  a_no_stall: assert property (p_no_stall);
+  a_no_stall: assert property (p_no_stall) else `uvm_error("STALL", "a frame lost its place in the pipeline")
 
   initial begin
     llr.rst_n = 1'b0;

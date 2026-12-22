@@ -90,11 +90,18 @@ class Board:
         """Counters between two snapshots at full speed, after the clock has ramped up."""
         self.start(table, iters, seed, 0, early)
         time.sleep(0.02)
+        self.voltage_range(clear=True)
+        volts = []
         a = self.stats()
-        time.sleep(seconds)
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            volts.append(self.sensors()[1])
         b = self.stats()
+        steady = self.voltage_range()
         self.stop()
-        return {k: b[k] - a[k] for k in b if k != "sig"}
+        d = {k: b[k] - a[k] for k in b if k != "sig"}
+        d["volts"] = (sum(volts) / len(volts), *steady)
+        return d
 
     def run(self, table, iters, seed, frames, early=False, timeout=3600):
         self.start(table, iters, seed, frames, early)

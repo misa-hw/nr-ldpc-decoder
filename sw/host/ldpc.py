@@ -29,17 +29,16 @@ def speed(b, m, a):
     print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal), built from commit {b.build}")
     for it in a.iters or [10, 8, 4]:
         b.cool_down(46)                       # so that it does not have to pause
-        b.voltage_range(clear=True)
         s = b.measure(m.table(a.ebn0), it, min(a.seconds, 1), early=a.early)
         if s["paused"]:
             print(f"    paused for {s['paused'] / f:.2f} s to stay below the temperature limit, not counted below")
         fps = s["frames"] * f / s["cycles"]
-        t, v = b.sensors()
+        t = b.sensors()[0]
         mean = s["iters"] / s["frames"]
         print(f"{it:3d} iterations{f' at most, {mean:.2f} on average' if a.early else ''}: {s['frames']} frames in {s['cycles']} clocks = {s['cycles'] / s['frames']:.2f} "
               f"per frame, {fps * K / 1e9:.3f} Gb/s information, {fps * N_MOTHER / 1e9:.3f} Gb/s coded, "
               f"{fps * N_MOTHER * mean / 1e9:.1f} Gb/s x iterations, FER {s['frame_err'] / s['frames']:.1e}, "
-              f"{t:.0f} C, %.3f to %.3f V" % b.voltage_range())
+              f"{t:.0f} C, VCCINT %.3f V on average, %.3f to %.3f V" % s["volts"])
 
 
 def verify(b, m, a):
@@ -69,10 +68,15 @@ def verify(b, m, a):
 
 def soak(b, m, a):
     f = b.clock_hz
+    b.cool_down(46)
     b.start(m.table(a.ebn0), (a.iters or [10])[0], a.seed, 0, a.early)
     t0 = time.time()
     n = dict(frames=0, frame_err=0)
     try:
+        warm = b.sensors()[0]
+        while not b.stats()["paused"] and time.time() - t0 < a.seconds:
+            time.sleep(0.02)
+        print(f"from {warm:.0f} C, first pause to cool down after {time.time() - t0:.1f} s")
         while time.time() - t0 < a.seconds:
             time.sleep(min(a.step, a.seconds))
             s = b.stats()

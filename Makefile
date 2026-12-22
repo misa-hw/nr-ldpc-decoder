@@ -114,7 +114,7 @@ demo: build/libnr.so prog
 
 # All board measurements in one go, about 15 minutes. The log is part of the results.
 measure: build/libnr.so prog
-	( $(PYTHON) sw/host/ldpc.py info && \
+	set -o pipefail; ( $(PYTHON) sw/host/ldpc.py info && \
 	  $(PYTHON) sw/host/ldpc.py speed && \
 	  $(PYTHON) sw/host/ldpc.py speed --early --iters 10 && \
 	  $(PYTHON) sw/host/ldpc.py verify --frames 20000000 --chunk 100000 && \

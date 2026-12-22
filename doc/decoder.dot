@@ -11,7 +11,7 @@ digraph decoder {
   subgraph cluster_slot {
     label="vn_slot × 20, P = 48 lanes each"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
     post [label="post_mem (LUT RAM)\n5-bit values"];
-    msg  [label="msg_mem (block RAM)\n4-bit messages"];
+    msg  [label="msg_mem (block RAM)\n3-bit messages,\nstored as 4 bits"];
     mux  [label="4:1 alignment mux\ninstead of a\nbarrel shifter"];
     sub  [label="value − old message\nsign + 2-bit level"];
     dly  [label="delay (SRL)"];

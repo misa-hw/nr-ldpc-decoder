@@ -19,6 +19,7 @@ module tb_chip;
   defparam dut.u_xadc.u_xadc.SIM_MONITOR_FILE = "xadc.txt";
 
   assign probe.clk_dp = dut.clk_dp;
+  assign probe.clk_core = dut.clk_core;
   assign probe.hot    = dut.hot;
   always @(probe.sensor_off)
     if (probe.sensor_off) force dut.u_xadc.drdy = 1'b0;

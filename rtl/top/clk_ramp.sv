@@ -12,7 +12,7 @@ module clk_ramp #(
   output logic ce_o
 );
 
-  logic [STEP-1:0] div;
+  logic [STEP-1:0] div = '0;              // never reset, simulation needs a start value
   logic            tick;
   logic [6:0]      rate;                   // 8 to 64 of 64 clocks
   logic [6:0]      acc;

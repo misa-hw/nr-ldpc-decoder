@@ -109,7 +109,7 @@ def demo(b, m, a):
         print(f"{DIM}the chip has no heat sink and is at {t:.0f} C, waiting for 50 C ...{OFF}")
         t = b.cool_down(50)
     print(f"{BOLD}5G NR LDPC decoder on an Artix-7 100T{OFF}  base graph 1, Z = 384, {K} data bits per frame, rate 0.88")
-    print(f"{b.lanes} x 5 check rows per clock, {b.frames_in_flight} frames interleaved, "
+    print(f"{b.lanes} check rows of 20 edges per clock, {b.frames_in_flight} frames interleaved, "
           f"{b.clock_hz / 1e6:.2f} MHz, chip {t:.0f} C, {v:.2f} V")
     _, sw = race(b, m, iters, 2)
     curve(b, m, iters, [3.2, 3.6, 3.8, 3.9, 4.0, 4.1, 4.2, 4.3], 1.5, sw)

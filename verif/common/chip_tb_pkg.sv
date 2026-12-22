@@ -105,6 +105,7 @@ package chip_tb_pkg;
       wr(8'h03, 0);  rd(8'h03, v); expect_eq("0 iterations become 1", v, 1);
       start(3.9, 10, 5, 30, 0);
       finish(3.9, 10, 5, 30, 0);
+      expect_eq("full clock rate reached", probe.most, 64);
       rd64(8'h1b, c0); expect_eq("pause without a reason", c0, 0);
 
       // A limit below the present temperature stops the clock, but loses nothing
