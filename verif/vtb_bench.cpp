@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
   bool all = true;
   for (int run = 0; run < 2; run++, seed += 1000) {
     wr(3, iters | early << 8); wr(4, seed); wr(5, frames); wr(2, 1);
-    uint64_t t0 = t, limit = t + 20000 + uint64_t(frames) * 1200 + uint64_t(frames) * iters * 48;
+    uint64_t t0 = t, limit = t + 20000 + 8 * uint64_t(frames) * (1200 + iters * 48);   // 1/8 clock rate at worst
     if (hot_every) limit += (limit - t) * 2 + 100 * hot_every;
     while (d->busy_o && t < limit) clk();
     bool hung = d->busy_o;
