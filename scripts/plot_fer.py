@@ -40,7 +40,7 @@ o.append(text((L + W - R) / 2, H - 14, "Eb/N0 in dB", anchor="middle"))
 o.append(f'<line x1="{L}" x2="{W - R}" y1="{y(0.1):.1f}" y2="{y(0.1):.1f}" stroke="{INK2}" stroke-dasharray="4 4"/>')
 o.append(text(W - R, y(0.1) - 7, "typical 5G operating point, retransmission does the rest", 11, anchor="end"))
 for name, colour, label, sub in SERIES:
-    rows = [r for r in csv.DictReader(open(ROOT / "results" / name)) if float(r["frame_errors"]) > 0]
+    rows = [r for r in csv.DictReader(open(ROOT / "results" / name)) if float(r["frame_errors"]) > 0 and r["iterations"] == "10"]
     pts = [(x(float(r["ebn0_db"])), y(float(r["fer"])), r) for r in rows]
     o.append(f'<polyline fill="none" stroke="{colour}" stroke-width="2" stroke-linejoin="round" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b, _ in pts)}"/>')
     for a, b, r in pts:
