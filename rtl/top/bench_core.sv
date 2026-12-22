@@ -35,7 +35,7 @@ module bench_core
   logic        on, slow, low, near, halt, ce;
   logic [31:0] near_at, tgt_sub;
   logic        tgt_big, hi_gt, hi_eq, lo_ge;
-  logic        rst_q_n;
+  logic        rst_q_n, we_it, we_seed, we_target, boot_end;
   logic        seed_load, core_rst_n, go;
   logic        src_start, src_q, all_done, all_sent, drained, limited;
   logic [7:0]  ne_sent, ne_done;
@@ -58,14 +58,14 @@ module bench_core
       early  <= 1'b0;
       seed   <= 32'd1;
       target <= '0;
-    end else if (wr) begin
-      case (wa)
-        8'h03: {early, iters} <= {wd[8], wd[5:0]};
-        8'h04: seed   <= wd;
-        8'h05: target <= wd;
-        default: ;
-      endcase
+    end else begin                       // wd keeps its value after the write
+      if (we_it)     {early, iters} <= {wd[8], wd[5:0]};
+      if (we_seed)   seed   <= wd;
+      if (we_target) target <= wd;
     end
+    we_it     <= wr && wa == 8'h03;
+    we_seed   <= wr && wa == 8'h04;
+    we_target <= wr && wa == 8'h05;
   end
 
   // ---- run control ----
@@ -93,7 +93,7 @@ module bench_core
     near     <= limited && (hi_gt || (hi_eq && lo_ge));
     on       <= boot != '0 || (active && !paused);
     slow     <= hold || near || halt;
-    dp_ce_o  <= ce;                      // placed at the clock buffer
+    dp_ce_o  <= ce;
     if (!rst_n_i) begin
       boot <= '0; run <= 1'b0; active <= 1'b0; core_rst_n <= 1'b0; seed_load <= 1'b0;
       quiet <= '0; paused <= 1'b0; go <= 1'b0; halt <= 1'b0;
@@ -101,6 +101,7 @@ module bench_core
       seed_load <= boot != '0 && !boot[7];
       quiet     <= (drained && !go && active) ? quiet + 8'(quiet != '1) : '0;
       paused    <= hold && run && !halt && (low || paused);
+      boot_end  <= boot == 8'd254;
       if (start) begin
         boot       <= 8'd1;
         halt       <= 1'b0;
@@ -109,7 +110,7 @@ module bench_core
         active     <= 1'b0;
       end else if (boot != '0) begin
         boot <= boot + 1'b1;
-        if (boot == 8'd255) begin
+        if (boot_end) begin
           core_rst_n <= 1'b1;
           run        <= 1'b1;
           active     <= 1'b1;

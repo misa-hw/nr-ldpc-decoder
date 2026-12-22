@@ -6,7 +6,7 @@ module ldpc_top (
   output logic [1:0] led_o
 );
 
-  logic        clk_host, clk_mmcm, clk_core, locked, rst_host_n, rst_core_n;
+  logic        clk_host, clk_mmcm, clk_core, clk_early, locked, rst_host_n, rst_core_n;
   logic        rst_bench_n, rst_hif_n;
   logic        wr, rd, busy;
   logic [7:0]  addr;
@@ -15,12 +15,17 @@ module ldpc_top (
   logic        vclear;
   logic        clk_dp, dp_ce, hot, hot_core, limit_we;
 
-  clk_wiz_core u_clk (.clk_in1(clk50_i), .clk_host(clk_host), .clk_core(clk_mmcm),
+  clk_wiz_core u_clk (.clk_in1(clk50_i), .clk_host(clk_host), .clk_core(clk_mmcm), .clk_early(clk_early),
     .reset(1'b0), .locked(locked));
 
   // Plain and gated copy of the core clock, from the same MMCM output
   BUFG   u_buf_core (.I(clk_mmcm), .O(clk_core));
-  BUFGCE u_buf_dp   (.I(clk_mmcm), .CE(dp_ce), .O(clk_dp));
+  BUFGCE u_buf_dp   (.I(clk_mmcm), .CE(dp_ce_q), .O(clk_dp));
+
+  // The enable has to be there before the edge enters the clock tree, and its own
+  // clock comes out of that tree. Launching it 1/8 period early makes up for this.
+  (* keep = "true" *) logic dp_ce_q;
+  always_ff @(posedge clk_early) dp_ce_q <= dp_ce;
 
   xpm_cdc_async_rst #(.DEST_SYNC_FF(4), .RST_ACTIVE_HIGH(0)) u_rst_host (
     .src_arst(locked), .dest_clk(clk_host), .dest_arst(rst_host_n)

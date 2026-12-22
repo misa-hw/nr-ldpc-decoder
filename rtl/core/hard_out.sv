@@ -35,8 +35,9 @@ module hard_out
   logic [3:0] n;
   logic [2:0] w;
 
-  localparam int LAT = 7;
-  logic [6:0]     ra;
+  localparam int LAT = 8;
+  logic [6:0]     ra0;
+  (* keep = "true" *) logic [6:0] ra [5];   // four slots each
   logic [LAT-1:0] v, h;
   logic [4:0]     slot_q [LAT];
   logic [5:0]     rot_q  [LAT];
@@ -73,7 +74,8 @@ module hard_out
   end
 
   always_ff @(posedge clk_i) begin
-    ra        <= {HARD_SEL[col], rbuf, w};
+    ra0       <= {HARD_SEL[col], rbuf, w};
+    for (int g = 0; g < 5; g++) ra[g] <= ra0;
     v         <= {v[LAT-2:0], run};
     h         <= {h[LAT-2:0], n == '0};
     slot_q[0] <= HARD_SLOT[col];
@@ -94,11 +96,11 @@ module hard_out
       always_ff @(posedge clk_i) begin
         we <= we_i[s];
         wa <= waddr_i[s];
-        e1 <= run;                         // same as v[0], own copy
+        e1 <= v[0];                        // own copies
         e2 <= e1;
         e3 <= e2;
         if (we) mem[wa] <= wd_i[s];
-        if (e1) q1   <= mem[ra];
+        if (e1) q1   <= mem[ra[s/4]];
         if (e2) q2   <= q1;
         if (e3) q[s] <= q2;
       end
@@ -111,10 +113,10 @@ module hard_out
   logic [P-1:0] m1 [5], m2, m2x, m3;
   logic         top;
   always_ff @(posedge clk_i) begin
-    for (int g = 0; g < 5; g++) m1[g] <= q[4*g + int'(slot_q[3][1:0])];
-    m2  <= m1[{1'b0, slot_q[4][3:2]}];
+    for (int g = 0; g < 5; g++) m1[g] <= q[4*g + int'(slot_q[4][1:0])];
+    m2  <= m1[{1'b0, slot_q[5][3:2]}];
     m2x <= m1[4];
-    top <= slot_q[4][4];
+    top <= slot_q[5][4];
     m3  <= top ? m2x : m2;
   end
 

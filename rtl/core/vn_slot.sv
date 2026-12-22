@@ -258,14 +258,16 @@ module vn_slot
     logic [P-1:0]         was, now;
     logic [(P+2)/3-1:0]   f1;
     logic [(P+17)/18-1:0] f2;
+    (* keep = "true" *) logic we_f;          // copy of l_we_o
     always_comb for (int k = 0; k < P; k++) now[k] = la[k][LB-1];
     delay #(.WIDTH(P), .N(C_WR - 3)) u_was (.clk_i, .d_i(now), .q_o(was));
     always_ff @(posedge clk_i) begin
+      we_f <= ctl[C_WR-1].valid && ACT[S][ctl[C_WR-1].step];
       for (int g = 0; g < (P + 2) / 3; g++) begin
         automatic logic o;
         o = 1'b0;
         for (int i = 0; i < 3; i++) if (3*g+i < P) o |= was[(3*g+i) % P] ^ h_wd_o[(3*g+i) % P];
-        f1[g] <= o && l_we_o;
+        f1[g] <= o && we_f;
       end
       for (int g = 0; g < (P + 17) / 18; g++) begin
         automatic logic o;

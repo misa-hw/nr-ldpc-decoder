@@ -40,8 +40,8 @@ module ldpc_decoder
   );
 
   always_ff @(posedge clk_i) begin
-    for (int g = 0; g < 5; g++) ctl_s[g] <= rst_n_i ? ctl_r : '0;
-    ctl[0] <= rst_n_i ? ctl_s[0] : '0;
+    for (int g = 0; g < 5; g++) ctl_s[g] <= ctl_r;
+    ctl[0] <= ctl_s[0];
     for (int i = 1; i <= C_END; i++) ctl[i] <= rst_n_i ? ctl[i-1] : '0;
   end
 
@@ -120,7 +120,13 @@ module ldpc_decoder
     end
     delay #(.WIDTH(5), .N(CNU_LAT - 1)) u_dr (.clk_i, .d_i(r), .q_o(chk4[k]));
 
-    delay #(.WIDTH(10), .N(CB - 1)) u_cb (.clk_i, .d_i({chk[k], chk4[k]}), .q_o({chk_q[k], chk4_q[k]}));
+    // Registers, not SRLs: these cover the distance to the slots
+    (* shreg_extract = "no" *) logic [9:0] cb [CB-1];
+    always_ff @(posedge clk_i) begin
+      cb[0] <= {chk[k], chk4[k]};
+      for (int i = 1; i < CB - 1; i++) cb[i] <= cb[i-1];
+    end
+    assign {chk_q[k], chk4_q[k]} = cb[CB-2];
   end
 
   // ---- decisions unchanged from row step 3 to the next step 2 ----
