@@ -14,7 +14,7 @@ module bench_core
   input  logic [31:0] wdata_i,
   input  logic        gate_i,          // toggles every 100 ms
   input  logic        hot_i,           // start no new frames
-  output logic [31:0] rdata_o,         // 2 clocks after rd_i
+  output logic [31:0] rdata_o,         // 4 clocks after rd_i
   output logic        busy_o
 );
 
@@ -30,7 +30,8 @@ module bench_core
   logic [4:0]  boot;
   logic [3:0]  quiet;
   logic        booting, seed_load, core_rst_n, go;
-  logic        src_start, src_q, all_done, all_sent, drained;
+  logic        src_start, src_q, all_done, all_sent, drained, limited;
+  logic [7:0]  ne_sent, ne_done;
   logic [31:0] n_src, n_done, fe;
   logic [47:0] cycles, waits, raw_err, be, n_iter;
   logic [63:0] sig;
@@ -63,8 +64,13 @@ module bench_core
   assign drained = all_done && !src_start && !src_q;
   always_ff @(posedge clk_i) begin
     hold     <= hot_i;
-    all_sent <= target != '0 && n_src == target && !seed_load;
-    all_done <= n_done == n_src;
+    for (int i = 0; i < 8; i++) begin           // equality in two steps
+      ne_sent[i] <= n_src[4*i +: 4] != target[4*i +: 4];
+      ne_done[i] <= n_src[4*i +: 4] != n_done[4*i +: 4];
+    end
+    limited  <= target != '0;
+    all_sent <= limited && ne_sent == '0 && !seed_load;
+    all_done <= ne_done == '0;
     src_q    <= src_start;
     go       <= run && !all_sent && !hold;
     booting  <= boot != '0;
@@ -150,7 +156,8 @@ module bench_core
   end
 
   // ---- read back, all counters sampled in the same clock ----
-  logic        snap;
+  logic        snap, sel_hi;
+  logic [31:0] rd_lo, rd_hi;
   logic [47:0] snap_cyc, snap_it, snap_wait, snap_raw, snap_be;
   logic [31:0] snap_fr, snap_fe;
   logic [63:0] snap_sig;
@@ -161,29 +168,34 @@ module bench_core
       snap_cyc <= cycles; snap_wait <= waits; snap_it <= n_iter; snap_sig <= sig;
     end
     if (rd_i) a_q <= addr_i;
-    unique case (a_q)
-      8'h00:   rdata_o <= ID;
-      8'h01:   rdata_o <= {8'd2, 8'(LB), 8'(FRAMES), 8'(P)};
-      8'h02:   rdata_o <= {30'd0, paused, busy_o};
-      8'h03:   rdata_o <= {23'd0, early, 2'd0, iters};
-      8'h04:   rdata_o <= seed;
-      8'h05:   rdata_o <= target;
-      8'h10:   rdata_o <= snap_fr;
-      8'h11:   rdata_o <= snap_fe;
-      8'h12:   rdata_o <= snap_be[31:0];
-      8'h13:   rdata_o <= 32'(snap_be[47:32]);
-      8'h14:   rdata_o <= snap_raw[31:0];
-      8'h15:   rdata_o <= 32'(snap_raw[47:32]);
-      8'h16:   rdata_o <= snap_cyc[31:0];
-      8'h17:   rdata_o <= 32'(snap_cyc[47:32]);
-      8'h18:   rdata_o <= snap_sig[31:0];
-      8'h19:   rdata_o <= snap_sig[63:32];
-      8'h1a:   rdata_o <= clk_per_gate;
-      8'h1b:   rdata_o <= snap_wait[31:0];
-      8'h1c:   rdata_o <= 32'(snap_wait[47:32]);
-      8'h1d:   rdata_o <= snap_it[31:0];
-      8'h1e:   rdata_o <= 32'(snap_it[47:32]);
-      default: rdata_o <= '0;
+    sel_hi  <= a_q[4];
+    rdata_o <= sel_hi ? rd_hi : rd_lo;
+    unique case (a_q[2:0])
+      3'h0:    rd_lo <= ID;
+      3'h1:    rd_lo <= {8'd2, 8'(LB), 8'(FRAMES), 8'(P)};
+      3'h2:    rd_lo <= {30'd0, paused, busy_o};
+      3'h3:    rd_lo <= {23'd0, early, 2'd0, iters};
+      3'h4:    rd_lo <= seed;
+      3'h5:    rd_lo <= target;
+      default: rd_lo <= '0;
+    endcase
+    unique case (a_q[3:0])
+      4'h0:    rd_hi  <= snap_fr;
+      4'h1:    rd_hi  <= snap_fe;
+      4'h2:    rd_hi  <= snap_be[31:0];
+      4'h3:    rd_hi  <= 32'(snap_be[47:32]);
+      4'h4:    rd_hi  <= snap_raw[31:0];
+      4'h5:    rd_hi  <= 32'(snap_raw[47:32]);
+      4'h6:    rd_hi  <= snap_cyc[31:0];
+      4'h7:    rd_hi  <= 32'(snap_cyc[47:32]);
+      4'h8:    rd_hi  <= snap_sig[31:0];
+      4'h9:    rd_hi  <= snap_sig[63:32];
+      4'ha:    rd_hi  <= clk_per_gate;
+      4'hb:    rd_hi  <= snap_wait[31:0];
+      4'hc:    rd_hi  <= 32'(snap_wait[47:32]);
+      4'hd:    rd_hi  <= snap_it[31:0];
+      4'he:    rd_hi  <= 32'(snap_it[47:32]);
+      default: rd_hi  <= '0;
     endcase
   end
 

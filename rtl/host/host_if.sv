@@ -102,7 +102,7 @@ module host_if #(
   // CDC: one outstanding access, request and answer each through a handshake
   logic [40:0] c_req;
   logic        c_req_v, c_rsp_v, c_rsp_rcv;
-  logic [3:0]  c_dly;
+  logic [6:0]  c_dly;
   logic [31:0] c_rdata;
 
   xpm_cdc_handshake #(.DEST_EXT_HSK(0), .DEST_SYNC_FF(3), .SRC_SYNC_FF(3), .WIDTH(41)) u_req (
@@ -120,14 +120,14 @@ module host_if #(
     if (!core_rst_n_i) begin
       c_rsp_v <= 1'b0; c_dly <= '0; core_addr_o <= '0; core_wdata_o <= '0; c_rdata <= '0;
     end else begin
-      c_dly <= {c_dly[2:0], c_req_v};
+      c_dly <= {c_dly[5:0], c_req_v};
       if (c_req_v) begin
         core_wr_o    <= c_req[40];
         core_rd_o    <= !c_req[40];
         core_addr_o  <= c_req[39:32];
         core_wdata_o <= c_req[31:0];
       end
-      if (c_dly[3]) begin
+      if (c_dly[6]) begin
         c_rdata <= core_rdata_i;
         c_rsp_v <= 1'b1;
       end else if (c_rsp_rcv) c_rsp_v <= 1'b0;

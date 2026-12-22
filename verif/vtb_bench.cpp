@@ -17,7 +17,7 @@ static void clk() {
   d->clk_i = 1; d->clk_dp_i = ce; d->eval(); t++;
 }
 static void wr(int a, uint32_t v) { d->wr_i = 1; d->addr_i = a; d->wdata_i = v; clk(); d->wr_i = 0; for (int i = 0; i < 4; i++) clk(); }
-static uint32_t rd(int a) { d->rd_i = 1; d->addr_i = a; clk(); d->rd_i = 0; for (int i = 0; i < 5; i++) clk(); return d->rdata_o; }
+static uint32_t rd(int a) { d->rd_i = 1; d->addr_i = a; clk(); d->rd_i = 0; for (int i = 0; i < 6; i++) clk(); return d->rdata_o; }
 static uint64_t rd64(int a) { uint64_t l = rd(a); return l | uint64_t(rd(a + 1)) << 32; }
 
 int main(int argc, char **argv) {
