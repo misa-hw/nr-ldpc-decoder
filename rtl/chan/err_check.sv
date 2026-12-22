@@ -23,6 +23,14 @@ module err_check
   logic [7:0]   n;
   logic [3:0]   unused;
 
+  // Xorshift step with period 2^64 - 1: two wrong bits can not cancel each other
+  // the way they can in a plain rotate and XOR
+  function automatic logic [63:0] step(logic [63:0] s);
+    logic [63:0] t;
+    t = s ^ (s << 7);
+    return t ^ (t >> 9);
+  endfunction
+
   xs128 #(.ID(1000)) u_r0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(ref_bits[31:0]));
   xs128 #(.ID(1001)) u_r1 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(ref_bits[63:32]));
 
@@ -32,7 +40,7 @@ module err_check
     v    <= valid_i;
     d_q  <= data_i;
     diff <= data_i ^ ref_bits[P-1:0];
-    if (v) sig_o <= {sig_o[62:0], sig_o[63]} ^ 64'(d_q);
+    if (v) sig_o <= step(sig_o) ^ 64'(d_q);
 
     nz_v <= cv;
     nz   <= n_err != '0;

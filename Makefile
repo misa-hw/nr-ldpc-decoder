@@ -6,9 +6,11 @@ BATCH   := vivado -mode batch -nojournal
 VERIBLE ?= $(HOME)/tools/verible/bin
 
 # Decoder size and clock
-LANES    ?= 48
-CORE_MHZ ?= 200
-OUT      ?= build
+# Placed and routed for BUILD_MHZ, then set to the clock it really meets
+LANES     ?= 48
+BUILD_MHZ ?= 312.5
+CORE_MHZ  ?= 308.333333
+OUT       ?= build/p$(LANES)
 PLACE    ?= Explore
 ROUTE    ?= Explore
 
@@ -71,17 +73,18 @@ regress: test-model fast-sim
 
 # FPGA build
 synth: | build
-	$(VIVADO) cd build && $(BATCH) -log synth.log -source ../scripts/synth.tcl -tclargs $(LANES) $(CORE_MHZ) ../$(OUT)
+	$(VIVADO) cd build && $(BATCH) -log synth.log -source ../scripts/synth.tcl -tclargs $(LANES) $(BUILD_MHZ) ../$(OUT)
 
 impl: | build
 	$(VIVADO) cd build && $(BATCH) -log impl.log -source ../scripts/impl.tcl -tclargs ../$(OUT) $(PLACE) $(ROUTE)
 
-# Same placement and routing at another clock, checked again
+# Final clock without moving anything, timing checked again, bitstream and reports
 retune: | build
 	$(VIVADO) cd build && $(BATCH) -log retune.log -source ../scripts/retune.tcl -tclargs ../$(OUT) $(CORE_MHZ)
 
 bit: synth
 	$(MAKE) impl
+	$(MAKE) retune
 
 project: | build
 	$(VIVADO) cd build && $(BATCH) -log project.log -source ../scripts/create_project.tcl -tclargs $(LANES) $(CORE_MHZ)

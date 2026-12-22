@@ -123,7 +123,9 @@ class ChipModel {
           v |= b << j;
           e += b != info_[c * Z + i + j];
         }
-        st_.sig = (st_.sig << 1 | st_.sig >> 63) ^ v;
+        st_.sig ^= st_.sig << 7;
+        st_.sig ^= st_.sig >> 9;
+        st_.sig ^= v;
       }
     }
     st_.frames++;

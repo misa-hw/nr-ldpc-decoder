@@ -1,5 +1,5 @@
 // Clock enable for the data path. Going from idle to full load at once is a step of
-// about 8 A, too fast for the board's regulator: the core voltage dips and bits flip.
+// about 7 A, too fast for the board's regulator: the core voltage dips and bits flip.
 // So the clock starts at 1/8 of its rate and speeds up or down in 56 small steps.
 module clk_ramp #(
   parameter int STEP = 12                  // log2 of the clocks between two steps

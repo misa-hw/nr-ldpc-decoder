@@ -8,6 +8,8 @@ report_clock_interaction -file $out/clock_interaction.rpt
 report_methodology -file $out/methodology.rpt
 report_drc -file $out/drc.rpt
 report_design_analysis -congestion -file $out/congestion.rpt
+# The board as it is: no heat sink, no fan
+set_operating_conditions -ambient_temp 25 -airflow 0 -heatsink none -board small -board_layers 4to7
 report_power -file $out/power.rpt
 
 set wns [get_property SLACK [get_timing_paths -delay_type max]]

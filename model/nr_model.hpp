@@ -1,5 +1,7 @@
 // Bit-exact reference of the decoder arithmetic. Written from the algorithm,
-// check by check, without any of the RTL's scheduling or word order.
+// check by check, without any of the RTL's word order or pipeline. The row order and
+// the early stop rule are part of the algorithm and the same in both. Rows 1 and 4 are
+// updated in one step, so the schedule is layered except for column 0 in these two.
 #pragma once
 #include <algorithm>
 #include <array>

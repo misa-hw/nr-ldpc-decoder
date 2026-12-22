@@ -19,8 +19,12 @@ source $root/scripts/clock_ip.tcl
 make_clock_ip $ip_dir $mhz
 synth_ip [get_ips clk_wiz_core]
 
+# The bitstream carries the commit it was built from
+set build_id [format %08x [expr {("0x[exec git -C $root rev-parse --short=7 HEAD]" & 0xfffffff) \
+  | ([exec git -C $root status --porcelain -- $root/rtl $root/constraints $root/scripts] ne "" ? 0x80000000 : 0)}]]
+puts "Build $build_id"
 read_xdc [lsort [glob $root/constraints/*.xdc]]
-synth_design -top ldpc_top -part $part -verilog_define LANES=$lanes \
+synth_design -top ldpc_top -part $part -verilog_define LANES=$lanes -verilog_define BUILD_ID=$build_id \
   -directive PerformanceOptimized -resource_sharing off -keep_equivalent_registers -control_set_opt_threshold 16 \
   -shreg_min_size 5 -flatten_hierarchy rebuilt
 write_checkpoint -force $out/synth.dcp

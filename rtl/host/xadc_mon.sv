@@ -1,5 +1,6 @@
 // Die temperature (16 samples averaged) and core voltage from the on-chip ADC, with
-// the lowest and highest voltage seen since the last clear.
+// the lowest and highest voltage seen since the last clear. If the ADC stops, the
+// temperature reads 0 after 1.3 ms.
 module xadc_mon (
   input  logic        clk_i,
   input  logic        rst_n_i,
@@ -14,6 +15,7 @@ module xadc_mon (
   logic        eoc, drdy;
   logic [15:0] d;
   logic [6:0]  ch_q;
+  logic [15:0] age;
 
   XADC #(
     .INIT_40(16'h1000),          // average 16
@@ -31,10 +33,12 @@ module xadc_mon (
 
   always_ff @(posedge clk_i) begin
     if (!rst_n_i) begin
-      temp_o <= '0; vccint_o <= '0; ch_q <= '0;
+      temp_o <= '0; vccint_o <= '0; ch_q <= '0; age <= '0;
     end else begin
+      age <= (drdy && ch_q == 7'd0) ? '0 : age + 1'b1;
       if (eoc) ch_q <= {2'b00, ch};
-      if (drdy && ch_q == 7'd0) temp_o   <= d;
+      if (drdy && ch_q == 7'd0) temp_o <= d;
+      else if (age == '1)       temp_o <= '0;
       if (drdy && ch_q == 7'd1) vccint_o <= d;
     end
     if (!rst_n_i || clear_i) begin

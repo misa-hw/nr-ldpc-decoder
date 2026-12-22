@@ -1,5 +1,6 @@
-// The board has no heat sink. Above the limit no new frames are started until the
-// die has cooled by a few degrees; the pause is counted and reported.
+// The board has no heat sink. Above the limit the data path clock is slowed down and
+// stopped until the die has cooled by a few degrees; the pause is counted. Without a
+// valid temperature the chip counts as hot.
 module thermal_guard #(
   parameter logic [15:0] HYST = 16'd520          // 4 C in ADC steps
 ) (
@@ -18,10 +19,10 @@ module thermal_guard #(
   always_ff @(posedge clk_i) begin
     if (!rst_n_i) begin
       limit_o <= T80;
-      hot_o   <= 1'b0;
+      hot_o   <= 1'b1;
     end else begin
       if (we_i) limit_o <= (limit_i > T85) ? T85 : limit_i;
-      if (temp_i >= limit_o)            hot_o <= 1'b1;
+      if (temp_i == '0 || temp_i >= limit_o)            hot_o <= 1'b1;
       else if (temp_i < limit_o - HYST) hot_o <= 1'b0;
     end
   end

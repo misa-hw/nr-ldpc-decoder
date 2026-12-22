@@ -22,6 +22,11 @@ module bench_core
 );
 
   localparam logic [31:0] ID = 32'h4E52_4C44;   // "NRLD"
+`ifdef BUILD_ID
+  localparam logic [31:0] BUILD = 32'h`BUILD_ID;   // git commit, top bit: files were changed
+`else
+  localparam logic [31:0] BUILD = '0;
+`endif
 
   logic        wr;
   logic [7:0]  wa, a_q;
@@ -59,7 +64,7 @@ module bench_core
       seed   <= 32'd1;
       target <= '0;
     end else begin                       // wd keeps its value after the write
-      if (we_it)     {early, iters} <= {wd[8], wd[5:0]};
+      if (we_it)     {early, iters} <= {wd[8], wd[5:1], wd[0] || wd[5:1] == '0};   // 1 to 63
       if (we_seed)   seed   <= wd;
       if (we_target) target <= wd;
     end
@@ -207,6 +212,7 @@ module bench_core
       3'h3:    rd_lo <= {23'd0, early, 2'd0, iters};
       3'h4:    rd_lo <= seed;
       3'h5:    rd_lo <= target;
+      3'h7:    rd_lo <= BUILD;
       default: rd_lo <= '0;
     endcase
     unique case (a_q[3:0])
