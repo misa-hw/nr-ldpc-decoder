@@ -20,7 +20,7 @@ SEEDS ?= 1
 
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
-.PHONY: gen model test-model sim fast-sim regress synth impl bit project prog demo gui lint clean
+.PHONY: gen model test-model sim fast-sim regress synth impl bit project prog demo gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -84,6 +84,12 @@ demo: build/libnr.so prog
 lint:
 	$(VERIBLE)/verible-verilog-lint --rules_config=.rules.verible_lint rtl/*/*.sv
 	verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND -Wno-UNUSEDPARAM --top-module bench_core -DLANES=$(LANES) -f verif/rtl.f
+
+doc: doc/arch.svg
+
+doc/%.svg: doc/%.dot
+	dot -Tsvg $< -o $@
+	dot -Tpng -Gdpi=110 $< -o $(@:.svg=.png)
 
 build:
 	mkdir -p build

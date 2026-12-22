@@ -1,0 +1,63 @@
+digraph nr_ldpc {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.28, ranksep=0.5,
+         splines=spline, bgcolor="white", pad=0.3, newrank=true, labelloc=t, labeljust=l,
+         label=<<b>5G NR LDPC decoder</b>  ·  xc7a100t-1  ·  base graph 1, Z = 384, rows 0 to 4  ·  P × 20 edges per clock, every clock>];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10,
+         fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.12,0.06"];
+  edge  [fontname="DejaVu Sans", fontsize=8, color="#57606A", arrowsize=0.6, fontcolor="#57606A"];
+
+  pc [label="PC\nldpc.py: speed, verify, demo\nC++ twin of the whole chip", fillcolor="#F6F8FA", style="filled", color="#8C959F"];
+
+  subgraph cluster_host {
+    label="host clock 50 MHz"; style="rounded,filled"; fillcolor="#FFF1E5"; color="#FB8F44"; fontcolor="#BC4C00";
+    host [label="host_if\nUART 1 Mbaud, registers"];
+    xadc [label="xadc_mon\ntemperature, VCCINT", fillcolor="#FFF8C5"];
+    gate [label="100 ms gate\nmeasures the core clock"];
+  }
+  cdc [label="xpm_cdc_handshake", fillcolor="#FFF8C5"];
+
+  subgraph cluster_test {
+    label="on-chip test system, core clock"; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
+    enc   [label="nr_encoder\nrandom bits, 5G parity\ncolumns pre-rotated"];
+    noise [label="noise_gen\nxorshift128, alias method\nP quantised AWGN values"];
+    chk   [label="err_check\nerrors, 64-bit signature\ncycle counter"];
+  }
+
+  subgraph cluster_dec {
+    label="ldpc_decoder, core clock"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
+    ch   [label="ch_buf\n8 frames"];
+    seq  [label="seq_ctl\nrow 1+4, 0, 2, 3\nframes interleaved, no stalls"];
+    subgraph cluster_slot {
+      label="vn_slot × 20, P lanes each"; style="rounded,filled"; fillcolor="#FFFFFF"; color="#C297FF"; fontcolor="#8250DF";
+      post [label="post_mem (LUT RAM)\n5-bit values, own address\nper wrap group"];
+      mux  [label="4:1 alignment mux\ninstead of a barrel shifter"];
+      sub  [label="value − old message\nsign + 2-bit level"];
+      msg  [label="msg_mem (block RAM)\n4-bit messages\nnext frame's channel values"];
+      dly  [label="delay (SRL)"];
+      upd  [label="new message\nfrom min1 / min2 level"];
+      dsp  [label="sub_sat (DSP48)\n6 lanes per DSP\nsaturate to 5 bits"];
+    }
+    cnu  [label="cnu × P\n20 inputs, no sorting:\nall reach level k?\nat most one misses it?"];
+    hard [label="hard_out\n8 frames, reorder"];
+  }
+
+  pc -> host [dir=both];
+  host -> cdc -> enc;
+  gate -> cdc [style=dashed];
+  xadc -> host;
+  enc -> noise -> ch;
+  ch -> msg [label="6 buses"];
+  ch -> cnu [label="column 26"];
+  seq -> post [style=dashed];
+  seq -> msg [style=dashed];
+  post -> mux -> sub;
+  msg -> sub;
+  sub -> cnu [label="20 × P × 4 bit"];
+  sub -> dly -> dsp;
+  cnu -> upd [label="P × 5 bit"];
+  upd -> dsp;
+  upd -> msg [constraint=false];
+  dsp -> post [constraint=false, label="to the slot that needs\nthe column next", color="#8250DF", fontcolor="#8250DF"];
+  dsp -> hard -> chk;
+  chk -> cdc [constraint=false];
+}

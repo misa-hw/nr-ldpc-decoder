@@ -10,3 +10,4 @@ set_property -dict {PACKAGE_PIN F3 IOSTANDARD LVCMOS33 PULLTYPE PULLUP} [get_por
 set_property CFGBVS VCCO [current_design]
 set_property CONFIG_VOLTAGE 3.3 [current_design]
 set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
+set_property BITSTREAM.CONFIG.OVERTEMPSHUTDOWN ENABLE [current_design]
