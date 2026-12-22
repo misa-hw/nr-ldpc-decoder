@@ -27,6 +27,7 @@ module ldpc_decoder
 
   ctl_t ctl [C_END+1];
   logic take, ch_frame, rel, done, free;
+  logic avail;             // a frame is waiting and there is room for its result
 
   seq_ctl u_seq (.clk_i, .rst_n_i, .iters_i, .avail_i(avail), .take_o(take), .ctl_o(ctl[0]));
 
@@ -37,7 +38,6 @@ module ldpc_decoder
   logic [3:0] n_wait;      // complete frames in the channel buffer, not yet assigned
   logic [3:0] n_ibuf;      // channel buffers in use, including the one being filled
   logic [3:0] n_fly;       // assigned but not yet read out
-  logic       avail;
   logic       row_end;
 
   assign row_end = ctl[C_END].step == 2'd3 && ctl[C_END].word == 3'(W - 1);

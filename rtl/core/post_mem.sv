@@ -91,11 +91,11 @@ module post_mem
       if (K < P) begin : g_k
         always_ff @(posedge clk_i)
           if (clr) rd_o[K] <= '0;
-          else unique case (sel)
+          else case (sel)
             2'd0: rd_o[K] <= mq[(K + int'(DIST_M[0])) % P];
             2'd1: rd_o[K] <= mq[(K + int'(DIST_M[1])) % P];
             2'd2: rd_o[K] <= mq[(K + int'(DIST_M[2])) % P];
-            2'd3: rd_o[K] <= mq[(K + int'(DIST_M[3])) % P];
+            default: rd_o[K] <= mq[(K + int'(DIST_M[3])) % P];
           endcase
       end
     end
