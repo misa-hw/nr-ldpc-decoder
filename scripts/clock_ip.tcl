@@ -1,4 +1,5 @@
-# Core clock and its gated copy from the 50 MHz crystal, shared by the project and the batch build
+# Host and core clock from the 50 MHz crystal, shared by the project and the batch build.
+# The core clock leaves without a buffer: ldpc_top drives its plain and gated copy from it.
 proc make_clock_ip {dir mhz} {
   create_ip -name clk_wiz -vendor xilinx.com -library ip -module_name clk_wiz_core -dir $dir
   set_property -dict [list \
@@ -8,10 +9,7 @@ proc make_clock_ip {dir mhz} {
     CONFIG.CLKOUT2_USED               true \
     CONFIG.CLK_OUT2_PORT              clk_core \
     CONFIG.CLKOUT2_REQUESTED_OUT_FREQ $mhz \
-    CONFIG.CLKOUT3_USED               true \
-    CONFIG.CLK_OUT3_PORT              clk_dp \
-    CONFIG.CLKOUT3_REQUESTED_OUT_FREQ $mhz \
-    CONFIG.CLKOUT3_DRIVES             BUFGCE \
+    CONFIG.CLKOUT2_DRIVES             No_buffer \
     CONFIG.USE_LOCKED                 true \
     CONFIG.RESET_TYPE                 ACTIVE_HIGH \
   ] [get_ips clk_wiz_core]

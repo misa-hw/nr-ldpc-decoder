@@ -35,6 +35,9 @@ module nr_encoder
   function automatic word_t enc_start(int r);
     for (int c = 0; c < 32; c++) enc_start[c] = (c < 22) ? 3'((W - (int'(ENC[r][c % 22]) / P) % W) % W) : '0;
   endfunction
+  function automatic logic [31:0] enc_used(int r);
+    for (int c = 0; c < 32; c++) enc_used[c] = (c < 22) && ENC[r][c % 22] != 9'd511;
+  endfunction
   function automatic lane_t enc_lanes(int r);
     for (int c = 0; c < 32; c++) enc_lanes[c] = (c < 22) ? 6'(int'(ENC[r][c % 22]) % P) : '0;
   endfunction
@@ -49,19 +52,19 @@ module nr_encoder
   logic [2:0] cnt;
   logic [1:0] wb;
   logic [2:0] used;
-  logic       info_en, active, made, freed, start_ok;
+  logic       made, freed, start_ok;
+  (* keep = "true" *) logic info_en, act;   // w < W, and any w, in S_INFO
   logic [63:0] info;
 
   xs128 #(.ID(1000)) u_i0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(info_en), .q_o(info[31:0]));
   xs128 #(.ID(1001)) u_i1 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(info_en), .q_o(info[63:32]));
 
-  assign active  = st == S_INFO;
-  assign info_en = active && w != 4'(W);
 
   always_ff @(posedge clk_i) begin
     start_o <= 1'b0;
     made    <= 1'b0;
     if (!rst_n_i) begin
+      info_en <= 1'b0; act <= 1'b0;
       st <= S_IDLE; start_ok <= 1'b0; col <= '0; w <= '0; cnt <= '0; wb <= '0; used <= '0;
     end else begin
       used     <= used + 3'(made) - 3'(freed);
@@ -69,17 +72,23 @@ module nr_encoder
       unique case (st)
         S_IDLE: if (start_ok) begin
           st      <= S_INFO;
+          info_en <= 1'b1;
+          act     <= 1'b1;
           start_o <= 1'b1;
           col     <= '0;
           w       <= '0;
         end
         S_INFO: begin
           w <= w + 1'b1;
+          if (w == 4'(W - 1)) info_en <= 1'b0;
           if (w == 4'(W)) begin
-            w   <= '0;
-            col <= col + 1'b1;
+            w       <= '0;
+            col     <= col + 1'b1;
+            info_en <= 1'b1;
             if (col == 5'd21) begin
-              st  <= S_FLUSH;
+              st      <= S_FLUSH;
+              info_en <= 1'b0;
+              act     <= 1'b0;
               cnt <= '0;
             end
           end
@@ -135,6 +144,7 @@ module nr_encoder
   for (genvar r = 0; r < 5; r++) begin : g_row
     localparam word_t EW = enc_start(r);
     localparam lane_t ER = enc_lanes(r);
+    localparam logic [31:0] EU = enc_used(r);
     logic [4:0]   col_r;
     logic         act_r, head_r;
     logic         en, head, c0;
@@ -149,9 +159,9 @@ module nr_encoder
 
     always_ff @(posedge clk_i) begin
       col_r  <= col;
-      act_r  <= active;
+      act_r  <= act;
       head_r <= w == '0;
-      en     <= act_r && ENC[r][col_r] != 9'd511;
+      en     <= act_r && EU[col_r];
       head   <= head_r;
       rot    <= ER[col_r];
       hd     <= {hd[3:0], act_r && head_r};

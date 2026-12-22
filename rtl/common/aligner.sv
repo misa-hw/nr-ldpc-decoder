@@ -13,7 +13,7 @@ module aligner
 );
 
   logic [P-1:0] r2, r1, r0, r0d, prev, keep_q;
-  logic [3:0]   v, h;
+  (* shreg_extract = "no" *) logic [3:0] v, h;
   logic [5:0]   rot [3];
 
   always_ff @(posedge clk_i) begin

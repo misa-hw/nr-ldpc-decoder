@@ -81,7 +81,7 @@ module bench_core
     dp_ce_o  <= ce_q[2];                 // placed at the clock buffer, see timing.xdc
     if (!rst_n_i) begin
       boot <= '0; run <= 1'b0; active <= 1'b0; core_rst_n <= 1'b0; seed_load <= 1'b0;
-      quiet <= '0; paused <= 1'b0; go <= 1'b0; dp_ce_o <= 1'b1; ce_q <= '1;
+      quiet <= '0; paused <= 1'b0; go <= 1'b0; ce_q <= '1;
     end else begin
       seed_load <= boot != '0 && !boot[4];
       quiet     <= (drained && !go && active) ? quiet + 4'(quiet != '1) : '0;

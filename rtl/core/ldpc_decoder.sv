@@ -110,7 +110,7 @@ module ldpc_decoder
     // Row 4 has three edges, same latency
     logic [11:0] in4;
     code_t a, b, c;
-    chk_t  r;
+    (* shreg_extract = "no" *) chk_t r;
     delay #(.WIDTH(12), .N(CI)) u_d4 (.clk_i, .d_i({code4[0][k], code4[1][k], par[k]}), .q_o(in4));
     assign {a, b, c} = in4;
     always_ff @(posedge clk_i) begin
