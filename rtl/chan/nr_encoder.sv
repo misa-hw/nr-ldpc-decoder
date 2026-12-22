@@ -54,6 +54,7 @@ module nr_encoder
   logic [2:0] used;
   logic       made, freed, start_ok;
   (* keep = "true" *) logic info_en, act;   // w < W, and any w, in S_INFO
+  (* keep = "true" *) logic w0;            // w = 0 there
   logic [63:0] info;
 
   xs128 #(.ID(1000)) u_i0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(info_en), .q_o(info[31:0]));
@@ -64,7 +65,7 @@ module nr_encoder
     start_o <= 1'b0;
     made    <= 1'b0;
     if (!rst_n_i) begin
-      info_en <= 1'b0; act <= 1'b0;
+      info_en <= 1'b0; act <= 1'b0; w0 <= 1'b1;
       st <= S_IDLE; start_ok <= 1'b0; col <= '0; w <= '0; cnt <= '0; wb <= '0; used <= '0;
     end else begin
       used     <= used + 3'(made) - 3'(freed);
@@ -74,12 +75,14 @@ module nr_encoder
           st      <= S_INFO;
           info_en <= 1'b1;
           act     <= 1'b1;
+          w0      <= 1'b1;
           start_o <= 1'b1;
           col     <= '0;
           w       <= '0;
         end
         S_INFO: begin
-          w <= w + 1'b1;
+          w  <= w + 1'b1;
+          w0 <= w == 4'(W);
           if (w == 4'(W - 1)) info_en <= 1'b0;
           if (w == 4'(W)) begin
             w       <= '0;
@@ -133,7 +136,7 @@ module nr_encoder
     iw1   <= w[2:0];
     wb1   <= wb;
     id1   <= info_en ? info[P-1:0] : first;
-    if (w == '0) first <= info[P-1:0];
+    if (w0) first <= info[P-1:0];
     id2   <= id1;
     if (iv1) imem[{wb1, icol1, iw1}] <= id1;
   end
@@ -160,7 +163,7 @@ module nr_encoder
     always_ff @(posedge clk_i) begin
       col_r  <= col;
       act_r  <= act;
-      head_r <= w == '0;
+      head_r <= w0;
       en     <= act_r && EU[col_r];
       head   <= head_r;
       rot    <= ER[col_r];
@@ -236,18 +239,20 @@ module nr_encoder
   logic [2:0] w2;
   logic [1:0] rb;
   logic [4:0] avail_dly;
+  logic       c2_last;
   logic [2:0] full;
 
   always_ff @(posedge clk_i) begin
     freed     <= 1'b0;
     avail_dly <= {avail_dly[3:0], made};
     if (!rst_n_i) begin
-      run2 <= 1'b0; c2 <= 5'd2; n2 <= '0; w2 <= '0; rb <= '0; full <= '0; avail_dly <= '0;
+      run2 <= 1'b0; c2 <= 5'd2; c2_last <= 1'b0; n2 <= '0; w2 <= '0; rb <= '0; full <= '0; avail_dly <= '0;
     end else begin
       full <= full + 3'(avail_dly[4]) - 3'(freed);
       if (!run2) begin
         run2 <= full != '0 && ready_i && !freed;
         c2   <= 5'd2;
+        c2_last <= 1'b0;
         n2   <= '0;
         w2   <= 3'(COL_SHIFT[2] / P);
       end else begin
@@ -256,8 +261,9 @@ module nr_encoder
         if (n2 == 4'(W)) begin
           n2 <= '0;
           c2 <= c2 + 1'b1;
+          c2_last <= c2 == 5'd25;
           w2 <= NEXT_W[c2];
-          if (c2 == 5'd26) begin
+          if (c2_last) begin
             run2  <= 1'b0;
             freed <= 1'b1;
             rb    <= rb + 1'b1;

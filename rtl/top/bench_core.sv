@@ -33,7 +33,9 @@ module bench_core
   logic [7:0]  boot;
   logic [7:0]  quiet;
   logic        on, slow, low, near, halt, ce;
-  logic [31:0] near_at;
+  logic [31:0] near_at, tgt_sub;
+  logic        tgt_big, hi_gt, hi_eq, lo_ge;
+  logic        rst_q_n;
   logic        seed_load, core_rst_n, go;
   logic        src_start, src_q, all_done, all_sent, drained, limited;
   logic [7:0]  ne_sent, ne_done;
@@ -49,7 +51,8 @@ module bench_core
     wd    <= wdata_i;
     start <= wr && wa == 8'h02 && wd[0];
     stop  <= wr && wa == 8'h02 && wd[1];
-    if (!rst_n_i) begin
+    rst_q_n <= rst_n_i;
+    if (!rst_q_n) begin
       wr     <= 1'b0;
       iters  <= 6'd10;
       early  <= 1'b0;
@@ -81,8 +84,13 @@ module bench_core
     src_q    <= src_start;
     go       <= run && !all_sent;
     busy_o   <= active || boot != '0;
-    near_at  <= (target > 32'(NEAR)) ? target - 32'(NEAR) : '0;
-    near     <= limited && n_src >= near_at;
+    tgt_big  <= target[31:$clog2(NEAR)] != '0;  // NEAR is a power of two
+    tgt_sub  <= target - 32'(NEAR);
+    near_at  <= tgt_big ? tgt_sub : '0;
+    hi_gt    <= n_src[31:16] >  near_at[31:16];
+    hi_eq    <= n_src[31:16] == near_at[31:16];
+    lo_ge    <= n_src[15:0]  >= near_at[15:0];
+    near     <= limited && (hi_gt || (hi_eq && lo_ge));
     on       <= boot != '0 || (active && !paused);
     slow     <= hold || near || halt;
     dp_ce_o  <= ce;                      // placed at the clock buffer
@@ -165,24 +173,25 @@ module bench_core
   split_cnt #(.IW(7)) u_raw (.clk_i(clk_dp_i), .clear_i(seed_l), .en_i(raw_v), .inc_i(raw_n), .q_o(raw_err));
 
   // ---- clock measurement ----
-  logic        gate_q, gate_e;
+  logic        gate_q, gate_e, gate_clr;
   logic [31:0] clk_cnt, clk_per_gate;
-  split_cnt #(.WIDTH(36)) u_clk (.clk_i, .clear_i(gate_e || !rst_n_i), .en_i(1'b1), .inc_i(1'b1), .q_o({n_unused[11:8], clk_cnt}));
+  split_cnt #(.WIDTH(36)) u_clk (.clk_i, .clear_i(gate_clr), .en_i(1'b1), .inc_i(1'b1), .q_o({n_unused[11:8], clk_cnt}));
   always_ff @(posedge clk_i) begin
     gate_q <= gate_i;
     gate_e <= gate_q != gate_i;
-    if (!rst_n_i)    clk_per_gate <= '0;
-    else if (gate_e) clk_per_gate <= clk_cnt + 32'd5;   // clear and output lag
+    gate_clr <= gate_e || !rst_q_n;
+    if (gate_e) clk_per_gate <= clk_cnt + 32'd6;        // clear and output lag
   end
 
   // ---- read back, all counters sampled in the same clock ----
-  logic        snap, sel_hi;
+  logic        snap, snap_q, sel_hi;
   logic [31:0] rd_lo, rd_hi;
   logic [47:0] snap_cyc, snap_it, snap_wait, snap_raw, snap_be;
   logic [31:0] snap_fr, snap_fe;
   logic [63:0] snap_sig;
   always_ff @(posedge clk_i) begin
-    snap <= wr && wa == 8'h06;
+    snap_q <= wr && wa == 8'h06;
+    snap   <= snap_q;
     if (snap) begin
       snap_fr <= n_done; snap_fe <= fe; snap_be <= be; snap_raw <= raw_err;
       snap_cyc <= cycles; snap_wait <= waits; snap_it <= n_iter; snap_sig <= sig;

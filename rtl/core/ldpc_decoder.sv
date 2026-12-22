@@ -5,7 +5,7 @@ module ldpc_decoder
   import sched_pkg::*;
 #(
   parameter int CI = 3,
-  parameter int CB = 3
+  parameter int CB = 4
 ) (
   input  logic            clk_i,
   input  logic            rst_n_i,

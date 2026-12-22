@@ -81,7 +81,8 @@ module ch_buf
     localparam int N = (P - 12*g < 12) ? P - 12*g : 12;
     (* ram_style = "distributed" *) logic [N*3-1:0] pmem [64];
     (* ram_style = "distributed" *) logic [N*3-1:0] pcur [32];
-    logic [N*3-1:0] pd, pq, pr, pr2, pr3;
+    logic [N*3-1:0] pd, pq, pr2, pr3;
+    (* shreg_extract = "no" *) logic [N*3-1:0] pr;
     (* keep = "true" *) logic [5:0] pra, wa;
     (* keep = "true" *) logic [4:0] pwa, pwa_q, cra;
     (* keep = "true" *) logic       we, pwe, pwe_q;

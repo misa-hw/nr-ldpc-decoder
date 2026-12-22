@@ -6,7 +6,7 @@ module hard_out
 (
   input  logic         clk_i,
   input  logic         rst_n_i,
-  input  logic         we_i    [20],
+  input  logic         we_i    [20],   // one clock ahead of wd_i
   input  logic [6:0]   waddr_i [20],
   input  logic [P-1:0] wd_i    [20],
   input  logic         frame_i,        // a frame has been written completely
@@ -89,11 +89,18 @@ module hard_out
     if (HARD[s][3]) begin : g_used
       (* ram_style = "block" *) logic [P-1:0] mem [128];
       logic [P-1:0] q1, q2;
+      logic         we, e1, e2, e3;
+      logic [6:0]   wa;
       always_ff @(posedge clk_i) begin
-        if (we_i[s]) mem[waddr_i[s]] <= wd_i[s];
-        if (v[0]) q1   <= mem[ra];
-        if (v[1]) q2   <= q1;
-        if (v[2]) q[s] <= q2;
+        we <= we_i[s];
+        wa <= waddr_i[s];
+        e1 <= run;                         // same as v[0], own copy
+        e2 <= e1;
+        e3 <= e2;
+        if (we) mem[wa] <= wd_i[s];
+        if (e1) q1   <= mem[ra];
+        if (e2) q2   <= q1;
+        if (e3) q[s] <= q2;
       end
     end else begin : g_none
       assign q[s] = '0;

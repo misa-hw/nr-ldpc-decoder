@@ -25,7 +25,7 @@ module vn_slot
   input  chk_t                 chk4_i  [P],
   // channel values, aligned with the message write
   input  logic [P*MB-1:0]      ch_i,
-  // hard decisions
+  // hard decisions, write address one clock ahead of the data
   output logic                 h_we_o,
   output logic [6:0]           h_waddr_o,
   output logic [P-1:0]         h_wd_o,
@@ -248,8 +248,8 @@ module vn_slot
   always_ff @(posedge clk_i) begin
     l_we_o    <= ctl[C_WR-1].valid && ACT[S][ctl[C_WR-1].step];
     l_waddr_o <= {WREG[S][ctl[C_WR-1].step], ctl[C_WR-1].fw};
-    h_we_o    <= ctl[C_WR-1].valid && ctl[C_WR-1].last && HARD[S][ctl[C_WR-1].step];
-    h_waddr_o <= {ctl[C_WR-1].step == 2'd3, ctl[C_WR-1].obuf, ctl[C_WR-1].word};
+    h_we_o    <= ctl[C_WR-2].valid && ctl[C_WR-2].last && HARD[S][ctl[C_WR-2].step];
+    h_waddr_o <= {ctl[C_WR-2].step == 2'd3, ctl[C_WR-2].obuf, ctl[C_WR-2].word};
   end
   always_comb for (int k = 0; k < P; k++) h_wd_o[k] = l_wd_o[k][LB-1];
 

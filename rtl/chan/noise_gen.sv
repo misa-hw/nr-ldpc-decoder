@@ -57,18 +57,24 @@ module noise_gen
   end
 
   for (genvar k = 0; k < P; k++) begin : g_lane
-    (* ram_style = "distributed" *) logic [19:0] tbl [16];
+    (* ram_style = "distributed" *) logic [9:0] tblh [16], tbll [16];
     logic [19:0] e;
-    (* keep = "true" *) logic [3:0] a;
+    (* keep = "true" *) logic [3:0] a, b;   // two copies of the table address
     logic [3:0]  i2, i3, a3;
     logic [15:0] u2;
     logic        lt;
     logic [3:0]  s;
     assign s = lt ? i3 : a3;
-    always_ff @(posedge tbl_clk_i) if (twe[k/8]) tbl[ta[k/8]] <= td[k/8];
+    always_ff @(posedge tbl_clk_i)
+      if (twe[k/8]) begin
+        tblh[ta[k/8]] <= td[k/8][19:10];
+        tbll[ta[k/8]] <= td[k/8][9:0];
+      end
     always_ff @(posedge clk_i) begin
       a  <= rnd[20*k +: 4];
-      e  <= tbl[a];
+      b  <= rnd[20*k +: 4];
+      e[19:10] <= tblh[b];
+      e[9:0]   <= tbll[a];
       i2 <= a;
       u2 <= rnd_q[20*k + 4 +: 16];
       lt <= u2 < e[19:4];
