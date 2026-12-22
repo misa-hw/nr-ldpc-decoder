@@ -11,7 +11,9 @@ class FastDecoder {
       deg_[r] = g[r].size();
       for (int a = 0; a < deg_[r]; a++) e_[r][a] = g[r][a];
     }
-    for (int k = 0; k < 3; k++) thr_[k] = _mm256_set1_epi8(q.thr[k] - 1);
+    alignas(16) int8_t lv[16];
+    for (int m = 0; m < 16; m++) lv[m] = (m >= q.thr[0]) + (m >= q.thr[1]) + (m >= q.thr[2]);
+    level_ = _mm256_broadcastsi128_si256(_mm_load_si128((const __m128i *)lv));
     hi_ = _mm256_set1_epi8((1 << (q.lb - 1)) - 1);
     lo_ = _mm256_set1_epi8(-(1 << (q.lb - 1)));
   }
@@ -22,9 +24,9 @@ class FastDecoder {
     for (int c = 0; c < COLS; c++) std::memcpy(l_[c] + Z, l_[c], Z);
     std::memset(r_, 0, sizeof(r_));
     for (int it = 0; it < iters; it++) {
-      const int *m = q_.mag[q_.phase(it, iters)];
-      v0_ = _mm256_set1_epi8(m[0]);
-      for (int k = 0; k < 3; k++) dv_[k] = _mm256_set1_epi8(m[k + 1] - m[k]);
+      alignas(16) int8_t mg[16] = {};
+      for (int k = 0; k < 4; k++) mg[k] = q_.mag[q_.phase(it, iters)][k];
+      mag_ = _mm256_broadcastsi128_si256(_mm_load_si128((const __m128i *)mg));
       std::memcpy(old0_, l_[0], 2 * Z);
       row<4>();
       row<1>();
@@ -42,28 +44,27 @@ class FastDecoder {
   static void st(int8_t *p, V v) { _mm256_storeu_si256((V *)p, v); }
 
   template <int R> void row() {
-    const int d = deg_[R];
-    const V z = _mm256_setzero_si256(), ones = _mm256_set1_epi8(-1);
+    constexpr int d = R == 4 ? 3 : 19;
+    const V z = _mm256_setzero_si256(), one = _mm256_set1_epi8(1), m15 = _mm256_set1_epi8(15);
     for (int w = 0; w < Z; w += 32) {
-      V q[19], t[19][3], all[3] = {ones, ones, ones}, one[3] = {ones, ones, ones}, s = z;
+      V q[d], lv[d], m1 = _mm256_set1_epi8(3), m2 = m1, s = z;
+#pragma GCC unroll 19
       for (int a = 0; a < d; a++) {
-        const int8_t *src = R == 1 && e_[R][a].col == 0 ? old0_ : l_[e_[R][a].col];
+        const int8_t *src = R == 1 && a == 0 ? old0_ : l_[e_[R][a].col];
         V x = _mm256_sub_epi8(ld(src + e_[R][a].shift + w), ld(r_[R][a] + w));
-        V mag = _mm256_xor_si256(x, _mm256_cmpgt_epi8(z, x));
+        V mag = _mm256_min_epu8(_mm256_xor_si256(x, _mm256_cmpgt_epi8(z, x)), m15);
+        V l = _mm256_shuffle_epi8(level_, mag);
         q[a] = x;
+        lv[a] = l;
         s = _mm256_xor_si256(s, x);
-        for (int k = 0; k < 3; k++) {
-          t[a][k] = _mm256_cmpgt_epi8(mag, thr_[k]);
-          one[k] = _mm256_or_si256(_mm256_and_si256(one[k], t[a][k]), all[k]);
-          all[k] = _mm256_and_si256(all[k], t[a][k]);
-        }
+        m2 = _mm256_min_epu8(m2, _mm256_max_epu8(m1, l));
+        m1 = _mm256_min_epu8(m1, l);
       }
+      const V v1 = _mm256_shuffle_epi8(mag_, m1), v2 = _mm256_shuffle_epi8(mag_, m2);
+#pragma GCC unroll 19
       for (int a = 0; a < d; a++) {
-        V m = v0_;
-        for (int k = 0; k < 3; k++)
-          m = _mm256_add_epi8(m, _mm256_and_si256(dv_[k], _mm256_or_si256(all[k], _mm256_andnot_si256(t[a][k], one[k]))));
-        V sg = _mm256_cmpgt_epi8(z, _mm256_xor_si256(s, q[a]));
-        m = _mm256_sub_epi8(_mm256_xor_si256(m, sg), sg);
+        V m = _mm256_blendv_epi8(v1, v2, _mm256_cmpeq_epi8(lv[a], m1));
+        m = _mm256_sign_epi8(m, _mm256_or_si256(_mm256_xor_si256(s, q[a]), one));
         V y = _mm256_add_epi8(q[a], m);
         if (R == 4 && a == 0) y = _mm256_sub_epi8(m, ld(r_[4][0] + w));
         if (R == 1 && a == 0) y = _mm256_add_epi8(y, ld(delta_ + e_[1][0].shift + w));
@@ -85,7 +86,7 @@ class FastDecoder {
   Quant q_;
   int deg_[ROWS];
   Edge e_[ROWS][19];
-  V thr_[3], dv_[3], v0_, hi_, lo_;
+  V level_, mag_, hi_, lo_;
   alignas(32) int8_t l_[COLS][2 * Z];
   alignas(32) int8_t r_[ROWS][19][Z];
   alignas(32) int8_t old0_[2 * Z], delta_[2 * Z], out_[19][Z];

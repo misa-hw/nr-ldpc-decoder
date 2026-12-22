@@ -1,0 +1,101 @@
+"""Register access to the decoder over the USB serial port, and the software twin."""
+import ctypes
+import glob
+import time
+from pathlib import Path
+
+import serial
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+K, Z = 8448, 384
+N_MOTHER, N_SENT = 27 * Z, 25 * Z
+
+
+class Board:
+    def __init__(self, port=None):
+        ports = [port] if port else sorted(glob.glob("/dev/serial/by-id/*1a86*")) or ["/dev/ttyUSB0"]
+        self.s = serial.Serial(ports[0], 1_000_000, timeout=1.0)
+        self.s.reset_input_buffer()
+        if self.rd(0) != 0x4E524C44:
+            raise RuntimeError("decoder not found, load the bitstream with 'make prog'")
+        v = self.rd(1)
+        self.lanes, self.frames_in_flight = v & 255, v >> 8 & 255
+
+    def rd(self, a):
+        self.s.write(bytes([ord("R"), a]))
+        b = self.s.read(4)
+        if len(b) != 4:
+            raise TimeoutError(f"no answer reading register {a:#x}")
+        return int.from_bytes(b, "big")
+
+    def wr(self, a, v):
+        self.s.write(bytes([ord("W"), a]) + int(v & 0xFFFFFFFF).to_bytes(4, "big"))
+        if self.s.read(1) != b"K":
+            raise TimeoutError(f"no answer writing register {a:#x}")
+
+    def rd64(self, a):
+        return self.rd(a) | self.rd(a + 1) << 32
+
+    @property
+    def clock_hz(self):
+        return self.rd(0x1A) * 10
+
+    def sensors(self):
+        t = self.rd(0x80) / 65536 * 503.975 - 273.15
+        return t, self.rd(0x81) / 65536 * 3.0
+
+    def start(self, table, iters=10, seed=1, frames=0):
+        self.stop()
+        for i, v in enumerate(table):
+            self.wr(0x40 + i, v)
+        self.wr(3, iters)
+        self.wr(4, seed)
+        self.wr(5, frames)
+        self.wr(2, 1)
+
+    def stop(self):
+        self.wr(2, 2)
+        while self.busy():
+            time.sleep(0.001)
+
+    def busy(self):
+        return bool(self.rd(2) & 1)
+
+    def stats(self):
+        self.wr(6, 0)
+        return dict(frames=self.rd(0x10), frame_err=self.rd(0x11), bit_err=self.rd64(0x12),
+                    raw_err=self.rd64(0x14), cycles=self.rd64(0x16), sig=self.rd64(0x18))
+
+    def run(self, table, iters, seed, frames, timeout=600):
+        self.start(table, iters, seed, frames)
+        t = time.time()
+        while self.busy():
+            if time.time() - t > timeout:
+                raise TimeoutError("run did not finish")
+            time.sleep(0.01)
+        return self.stats()
+
+
+class Model:
+    def __init__(self):
+        lib = self.lib = ctypes.CDLL(str(ROOT / "build/libnr.so"))
+        lib.nr_cpu_speed.restype = ctypes.c_double
+        lib.nr_cpu_speed.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_double]
+        lib.nr_table.argtypes = [ctypes.c_double, ctypes.c_void_p]
+        lib.nr_run.argtypes = [ctypes.c_int, ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p,
+                               ctypes.c_uint64, ctypes.c_void_p]
+        if lib.nr_init(str(ROOT / "model/bg1_z384.txt").encode()):
+            raise RuntimeError("cannot read the base graph")
+
+    def table(self, ebn0):
+        t = (ctypes.c_uint32 * 16)()
+        self.lib.nr_table(ebn0, t)
+        return list(t)
+
+    def run(self, lanes, seed, iters, table, frames):
+        o = (ctypes.c_uint64 * 5)()
+        self.lib.nr_run(lanes, seed, iters, (ctypes.c_uint32 * 16)(*table), frames, o)
+        return dict(frames=o[0], frame_err=o[1], bit_err=o[2], raw_err=o[3], sig=o[4])
+
+    def cpu_speed(self, iters, threads, seconds):
+        return self.lib.nr_cpu_speed(iters, threads, seconds)

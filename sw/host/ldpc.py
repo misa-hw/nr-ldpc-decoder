@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""5G NR LDPC decoder on the Wukong board.
+
+  ldpc.py info                      clock, size, temperature, core voltage
+  ldpc.py speed  [--iters N]        throughput from the hardware cycle counter
+  ldpc.py verify [--frames N]       bit-exact comparison with the software model
+  ldpc.py soak   [--seconds N]      long run at one operating point
+"""
+import argparse
+import os
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+from board import K, N_MOTHER, Board, Model
+
+
+def info(b, _m, _a):
+    t, v = b.sensors()
+    print(f"lanes {b.lanes}, {b.frames_in_flight} frames interleaved, core clock {b.clock_hz / 1e6:.3f} MHz, "
+          f"die {t:.1f} C, VCCINT {v:.3f} V")
+
+
+def speed(b, m, a):
+    f = b.clock_hz
+    print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal)")
+    for it in a.iters or [10]:
+        s = b.run(m.table(a.ebn0), it, 1, a.frames)
+        fps = s["frames"] * f / s["cycles"]
+        t, v = b.sensors()
+        print(f"{it:3d} iterations: {s['frames']} frames in {s['cycles']} clocks = {s['cycles'] / s['frames']:.2f} "
+              f"per frame, {fps * K / 1e9:.3f} Gb/s information, {fps * N_MOTHER / 1e9:.3f} Gb/s coded, "
+              f"{fps * N_MOTHER * it / 1e9:.1f} Gb/s x iterations, FER {s['frame_err'] / s['frames']:.1e}, "
+              f"{t:.0f} C, {v:.3f} V")
+
+
+def verify(b, m, a):
+    """Every job runs on the board and in the software model with the same seed."""
+    snr = [2.0, 3.6, 3.8, 3.9, 4.0, 4.1]
+    n = max(1, a.frames // a.chunk)
+    jobs = [(1000 + a.seed + i, snr[i % len(snr)], [10, 10, 8, 10, 15, 10][i % 6]) for i in range(n)]
+    hw = []
+    for seed, e, it in jobs:
+        hw.append(b.run(m.table(e), it, seed, a.chunk))
+    t, v = b.sensors()
+    bad = frames = fe = 0
+    with ThreadPoolExecutor(a.threads) as ex:
+        sw = ex.map(lambda j: m.run(b.lanes, j[0], j[2], m.table(j[1]), a.chunk), jobs)
+        for (seed, e, it), h, s in zip(jobs, hw, sw):
+            ok = all(h[k] == s[k] for k in s) and h["frames"] == a.chunk
+            bad += not ok
+            frames += h["frames"]
+            fe += h["frame_err"]
+            if not ok or a.verbose:
+                print(f"{'ok  ' if ok else 'DIFF'} seed {seed} {e} dB {it} iterations: board {h} model {s}")
+    print(f"{'PASS' if not bad else 'FAIL'}: {frames} frames, {frames * K:.3e} decoded bits, {fe} of the frames "
+          f"undecodable, {bad} of {n} runs differ ({t:.0f} C, {v:.3f} V)")
+    return bad
+
+
+def soak(b, m, a):
+    f = b.clock_hz
+    b.start(m.table(a.ebn0), (a.iters or [10])[0], a.seed, 0)
+    t0 = time.time()
+    try:
+        while time.time() - t0 < a.seconds:
+            time.sleep(min(5, a.seconds))
+            s = b.stats()
+            t, v = b.sensors()
+            print(f"{time.time() - t0:6.0f} s  {s['frames']:.4e} frames  frame errors {s['frame_err']}  bit errors "
+                  f"{s['bit_err']}  BER {s['bit_err'] / max(1, s['frames'] * K):.2e}  "
+                  f"{s['frames'] * K * f / s['cycles'] / 1e9:.3f} Gb/s  {t:.1f} C  {v:.3f} V", flush=True)
+    finally:
+        b.stop()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("cmd", choices=["info", "speed", "verify", "soak"])
+    p.add_argument("--port")
+    p.add_argument("--ebn0", type=float, default=4.2)
+    p.add_argument("--iters", type=int, nargs="*")
+    p.add_argument("--frames", type=int, default=1_000_000)
+    p.add_argument("--chunk", type=int, default=20_000)
+    p.add_argument("--seconds", type=float, default=30)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    p.add_argument("--verbose", action="store_true")
+    a = p.parse_args()
+    b = Board(a.port)
+    sys.exit(globals()[a.cmd](b, Model(), a) or 0)
+
+
+if __name__ == "__main__":
+    main()
