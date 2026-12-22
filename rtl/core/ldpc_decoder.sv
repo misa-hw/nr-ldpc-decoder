@@ -23,7 +23,7 @@ module ldpc_decoder
   output logic [P-1:0]    data_o
 );
 
-  localparam int C_CHK = 5 + CI + 4 + CB;
+  localparam int C_CHK = 5 + CI + CNU_LAT + CB;
   localparam int C_WR  = C_CHK + 6;
   localparam int C_END = C_WR + 4;
 
@@ -116,7 +116,7 @@ module ldpc_decoder
       r.min1 <= therm2bin(a.ge & b.ge & c.ge);
       r.min2 <= therm2bin((a.ge & b.ge) | (a.ge & c.ge) | (b.ge & c.ge));
     end
-    delay #(.WIDTH(5), .N(3)) u_dr (.clk_i, .d_i(r), .q_o(chk4[k]));
+    delay #(.WIDTH(5), .N(CNU_LAT - 1)) u_dr (.clk_i, .d_i(r), .q_o(chk4[k]));
 
     delay #(.WIDTH(10), .N(CB - 1)) u_cb (.clk_i, .d_i({chk[k], chk4[k]}), .q_o({chk_q[k], chk4_q[k]}));
   end

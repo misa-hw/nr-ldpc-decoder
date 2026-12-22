@@ -34,7 +34,7 @@ module vn_slot
 
   // Cycle numbers of the pipeline stages
   localparam int C_CODE = 5;                       // code register
-  localparam int C_CHK  = C_CODE + CI + 4 + CB;    // local copy of the check result
+  localparam int C_CHK  = C_CODE + CI + CNU_LAT + CB;    // local copy of the check result
   localparam int C_NEW  = C_CHK + 2;               // new message
   localparam int C_SUB  = C_NEW + ((S == 0) ? 1 : 0);
   localparam int C_L    = C_SUB + 3;               // new value

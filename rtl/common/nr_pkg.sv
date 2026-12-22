@@ -11,6 +11,7 @@ package nr_pkg;
   localparam int FRAMES = (P == 64) ? 5 : 4;   // frames interleaved in the pipeline
   localparam int LB     = 5;                   // a-posteriori value
   localparam int MB     = 4;                   // stored message, channel value
+  localparam int CNU_LAT = 5;                  // clocks through a check node
   localparam int NBUF   = 8;                   // frames in the channel and output buffers
 
   typedef struct packed {

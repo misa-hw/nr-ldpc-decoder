@@ -16,7 +16,7 @@ module tb_dec;
   );
 
   // The schedule must never read a value that is still on its way through the pipeline
-  localparam int C_WR = 5 + dut.CI + 4 + dut.CB + 6;
+  localparam int C_WR = 5 + dut.CI + CNU_LAT + dut.CB + 6;
   initial assert (C_WR < (FRAMES - 1) * W) else $fatal(1, "pipeline longer than the frame interleave");
 
   // Once a frame starts it occupies its position every FRAMES*W clocks

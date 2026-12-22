@@ -73,37 +73,41 @@ module ch_buf
     end
   end
 
-  // Column 26 only ever feeds row 4, so its sign and level are all that is kept
-  (* ram_style = "distributed" *) logic [P*3-1:0] pmem [64];
-  (* ram_style = "distributed" *) logic [P*3-1:0] pcur [32];
-  logic [P*3-1:0] pd, pq, pr, pr2, pr3;
-  logic [5:0]     pra;
-  logic [4:0]     pwa, pwa_q, cra;
-  logic           pwe, pwe_q;
+  // Column 26 only ever feeds row 4, so its sign and level are all that is kept.
+  // Groups of 12 lanes with their own control registers keep the fan-out low.
+  for (genvar g = 0; g < (P + 11) / 12; g++) begin : g_par
+    localparam int N = (P - 12*g < 12) ? P - 12*g : 12;
+    (* ram_style = "distributed" *) logic [N*3-1:0] pmem [64];
+    (* ram_style = "distributed" *) logic [N*3-1:0] pcur [32];
+    logic [N*3-1:0] pd, pq, pr, pr2, pr3;
+    (* keep = "true" *) logic [5:0] pra, wa;
+    (* keep = "true" *) logic [4:0] pwa, pwa_q, cra;
+    (* keep = "true" *) logic       we, pwe, pwe_q;
 
-  always_comb
-    for (int k = 0; k < P; k++) begin
-      automatic code_t c;
-      c = to_code(bias_sub('0, d_q[MB*k +: MB]));
-      pd[3*k +: 3] = {c.sgn, therm2bin(c.ge)};
-    end
-
-  always_ff @(posedge clk_i) begin
-    if (we_q[6]) pmem[wa_q[5:0]] <= pd;
-    pra   <= {ctl0_i.ibuf, ctl0_i.word};
-    pwe   <= ctl0_i.load && ctl0_i.step == 2'd3;
-    pwa   <= ctl0_i.fw;
-    pq    <= pmem[pra];
-    pwe_q <= pwe;
-    pwa_q <= pwa;
-    if (pwe_q) pcur[pwa_q] <= pq;
-    cra   <= ctl0_i.fw;
-    pr    <= pcur[cra];
-    pr2   <= pr;
-    pr3   <= pr2;
-    for (int k = 0; k < P; k++) begin
-      par_o[k].sgn <= pr3[3*k+2];
-      par_o[k].ge  <= {&pr3[3*k +: 2], pr3[3*k+1], |pr3[3*k +: 2]};
+    always_ff @(posedge clk_i) begin
+      we <= we_q[6];
+      wa <= wa_q[5:0];
+      for (int k = 0; k < N; k++) begin
+        automatic code_t c;
+        c = to_code(bias_sub('0, d_q[MB*(12*g+k) +: MB]));
+        pd[3*k +: 3] <= {c.sgn, therm2bin(c.ge)};
+      end
+      if (we) pmem[wa] <= pd;
+      pra   <= {ctl0_i.ibuf, ctl0_i.word};
+      pwe   <= ctl0_i.load && ctl0_i.step == 2'd3;
+      pwa   <= ctl0_i.fw;
+      pq    <= pmem[pra];
+      pwe_q <= pwe;
+      pwa_q <= pwa;
+      if (pwe_q) pcur[pwa_q] <= pq;
+      cra   <= ctl0_i.fw;
+      pr    <= pcur[cra];
+      pr2   <= pr;
+      pr3   <= pr2;
+      for (int k = 0; k < N; k++) begin
+        par_o[12*g+k].sgn <= pr3[3*k+2];
+        par_o[12*g+k].ge  <= {&pr3[3*k +: 2], pr3[3*k+1], |pr3[3*k +: 2]};
+      end
     end
   end
 
