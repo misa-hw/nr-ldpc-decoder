@@ -44,6 +44,17 @@ class Board:
         t = self.rd(0x80) / 65536 * 503.975 - 273.15
         return t, self.rd(0x81) / 65536 * 3.0
 
+    def set_limit(self, celsius):
+        """The chip starts no new frames above this temperature (85 C at most)."""
+        self.wr(0x82, round((celsius + 273.15) / 503.975 * 65536))
+
+    def cool_down(self, celsius, timeout=300):
+        """Wait, clock gated, until the die is below the given temperature."""
+        t0 = time.time()
+        while self.sensors()[0] > celsius and time.time() - t0 < timeout:
+            time.sleep(0.5)
+        return self.sensors()[0]
+
     def start(self, table, iters=10, seed=1, frames=0):
         self.stop()
         for i, v in enumerate(table):
@@ -64,7 +75,7 @@ class Board:
     def stats(self):
         self.wr(6, 0)
         return dict(frames=self.rd(0x10), frame_err=self.rd(0x11), bit_err=self.rd64(0x12),
-                    raw_err=self.rd64(0x14), cycles=self.rd64(0x16), sig=self.rd64(0x18))
+                    raw_err=self.rd64(0x14), cycles=self.rd64(0x16), paused=self.rd64(0x1B), sig=self.rd64(0x18))
 
     def run(self, table, iters, seed, frames, timeout=600):
         self.start(table, iters, seed, frames)

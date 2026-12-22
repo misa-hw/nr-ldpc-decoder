@@ -89,8 +89,8 @@ module hard_out
       logic [P-1:0] ql;
       always_ff @(posedge clk_i) begin
         if (we_i[s]) mem[waddr_i[s]] <= wd_i[s];
-        ql   <= mem[ra];
-        q[s] <= ql;
+        if (v[0]) ql   <= mem[ra];
+        if (v[1]) q[s] <= ql;
       end
     end else begin : g_none
       assign q[s] = '0;

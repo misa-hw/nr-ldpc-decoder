@@ -44,6 +44,7 @@ module ch_buf
 
   logic [6:0]      we_q;
   logic [7:0]      wa_q, ra_q;
+  logic            re_q, re_q2;
   logic [P*MB-1:0] d_q;
 
   always_ff @(posedge clk_i) begin
@@ -51,6 +52,8 @@ module ch_buf
     wa_q  <= {COL_WIN[col], wbuf, word};
     d_q   <= data_i;
     ra_q  <= {rctl_i.step, rctl_i.ibuf, rctl_i.word};
+    re_q  <= rctl_i.load;               // read only when needed, saves power
+    re_q2 <= re_q;
   end
 
   for (genvar b = 0; b < 6; b++) begin : g_bus
@@ -58,8 +61,8 @@ module ch_buf
     logic [P*MB-1:0] q;
     always_ff @(posedge clk_i) begin
       if (we_q[b]) mem[wa_q] <= d_q;
-      q        <= mem[ra_q];
-      bus_o[b] <= q;
+      if (re_q)  q        <= mem[ra_q];
+      if (re_q2) bus_o[b] <= q;
     end
   end
 

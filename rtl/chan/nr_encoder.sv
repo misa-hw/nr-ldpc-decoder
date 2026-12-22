@@ -293,7 +293,7 @@ module nr_encoder
       cq[i] <= cq[i-1];
       rq[i] <= rq[i-1];
     end
-    iq  <= imem[ira];
+    if (v2[0]) iq <= imem[ira];
     iq2 <= iq;
     for (int i = 0; i < 5; i++) psel[i] <= cq[0] == 5'(22 + i);
     pq2 <= '0;

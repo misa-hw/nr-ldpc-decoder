@@ -27,7 +27,10 @@ def speed(b, m, a):
     f = b.clock_hz
     print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal)")
     for it in a.iters or [10]:
+        b.cool_down(60)
         s = b.run(m.table(a.ebn0), it, 1, a.frames)
+        if s["paused"]:
+            print(f"    paused for {s['paused'] / f:.2f} s to stay below the temperature limit, not counted below")
         fps = s["frames"] * f / s["cycles"]
         t, v = b.sensors()
         print(f"{it:3d} iterations: {s['frames']} frames in {s['cycles']} clocks = {s['cycles'] / s['frames']:.2f} "
@@ -41,10 +44,10 @@ def verify(b, m, a):
     snr = [2.0, 3.6, 3.8, 3.9, 4.0, 4.1]
     n = max(1, a.frames // a.chunk)
     jobs = [(1000 + a.seed + i, snr[i % len(snr)], [10, 10, 8, 10, 15, 10][i % 6]) for i in range(n)]
-    hw = []
+    hw, hot = [], 0
     for seed, e, it in jobs:
         hw.append(b.run(m.table(e), it, seed, a.chunk))
-    t, v = b.sensors()
+        hot = max(hot, b.sensors()[0])
     bad = frames = fe = 0
     with ThreadPoolExecutor(a.threads) as ex:
         sw = ex.map(lambda j: m.run(b.lanes, j[0], j[2], m.table(j[1]), a.chunk), jobs)
@@ -56,7 +59,7 @@ def verify(b, m, a):
             if not ok or a.verbose:
                 print(f"{'ok  ' if ok else 'DIFF'} seed {seed} {e} dB {it} iterations: board {h} model {s}")
     print(f"{'PASS' if not bad else 'FAIL'}: {frames} frames, {frames * K:.3e} decoded bits, {fe} of the frames "
-          f"undecodable, {bad} of {n} runs differ ({t:.0f} C, {v:.3f} V)")
+          f"undecodable, {bad} of {n} runs differ, up to {hot:.0f} C")
     return bad
 
 
@@ -71,7 +74,8 @@ def soak(b, m, a):
             t, v = b.sensors()
             print(f"{time.time() - t0:6.0f} s  {s['frames']:.4e} frames  frame errors {s['frame_err']}  bit errors "
                   f"{s['bit_err']}  BER {s['bit_err'] / max(1, s['frames'] * K):.2e}  "
-                  f"{s['frames'] * K * f / s['cycles'] / 1e9:.3f} Gb/s  {t:.1f} C  {v:.3f} V", flush=True)
+                  f"{s['frames'] * N_MOTHER * f / s['cycles'] / 1e9:.3f} Gb/s coded, running "
+                  f"{100 * s['cycles'] / (s['cycles'] + s['paused']):.0f}% of the time  {t:.1f} C  {v:.3f} V", flush=True)
     finally:
         b.stop()
 
