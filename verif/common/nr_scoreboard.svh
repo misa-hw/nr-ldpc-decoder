@@ -22,6 +22,21 @@ class nr_scoreboard extends uvm_scoreboard;
     cp_fail:  coverpoint (undecodable > 0);
   endgroup
 
+  // The same bins as text, so that sim.py can add up all runs of a regression
+  bit hit [string];
+  function void note(string point, int v, int lo [], int hi []);
+    foreach (lo[i]) if (v >= lo[i] && v <= hi[i]) hit[$sformatf("%s[%0d]", point, i)] = 1'b1;
+  endfunction
+
+  function void note_all();
+    note("snr", snr, '{0, 350, 420, 800}, '{300, 410, 600, 1200});
+    note("iters", iters, '{1, 2, 5, 13}, '{1, 4, 12, 63});
+    note("gap", gap, '{0, 1, 50}, '{0, 20, 90});
+    note("early", int'(early), '{0, 1}, '{0, 1});
+    if (early) note("used", used, '{3, 4, 10}, '{3, 9, 63});
+    note("fail", int'(undecodable > 0), '{0, 1}, '{0, 1});
+  endfunction
+
   function new(string name, uvm_component parent);
     super.new(name, parent);
     in_imp  = new("in_imp", this);
@@ -57,6 +72,7 @@ class nr_scoreboard extends uvm_scoreboard;
       undecodable += f.errors > 0;
       snr = f.ebn0_x100; iters = f.iters; early = f.early; gap = f.gap_pct; used = f.used;
       cg.sample();
+      note_all();
     end
   endfunction
 
@@ -72,6 +88,9 @@ class nr_scoreboard extends uvm_scoreboard;
   endfunction
 
   function void report_phase(uvm_phase phase);
+    string list;
+    foreach (hit[b]) list = {list, " ", b};
+    `uvm_info("COVER", list, UVM_NONE)
     `uvm_info("SB", $sformatf("%0d frames, %0d words compared, %0d frames undecodable, %0d iterations since reset, coverage %.0f%%",
               frames, words, undecodable, exp_iters, cg.get_inst_coverage()), UVM_NONE)
   endfunction

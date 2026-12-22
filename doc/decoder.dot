@@ -1,0 +1,34 @@
+digraph decoder {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=13, nodesep=0.3, ranksep=0.42,
+         splines=spline, bgcolor="white", pad=0.25, newrank=true, labelloc=t, labeljust=l,
+         label=<<b>ldpc_decoder</b>  ·  4 frames interleaved, so the 23 clock pipeline never stalls>];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12,
+         fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.13,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#57606A", arrowsize=0.7, fontcolor="#57606A"];
+
+  ch   [label="ch_buf\nchannel values\n8 frames"];
+  seq  [label="seq_ctl\nrows 1+4, 0, 2, 3\nearly stop"];
+  subgraph cluster_slot {
+    label="vn_slot × 20, P = 48 lanes each"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
+    post [label="post_mem (LUT RAM)\n5-bit values"];
+    msg  [label="msg_mem (block RAM)\n4-bit messages"];
+    mux  [label="4:1 alignment mux\ninstead of a\nbarrel shifter"];
+    sub  [label="value − old message\nsign + 2-bit level"];
+    dly  [label="delay (SRL)"];
+    dsp  [label="sub_sat (DSP48)\n6 lanes per DSP\nsaturate to 5 bits"];
+  }
+  cnu  [label="cnu × P\n20 inputs, no sorting:\nall reach level k?\nat most one misses it?", color="#8250DF", penwidth=2];
+  hard [label="hard_out\nreorder"];
+
+  ch -> msg;
+  seq -> post [style=dashed];
+  seq -> msg [style=dashed];
+  post -> mux -> sub;
+  msg -> sub;
+  sub -> cnu [label="20 × P × 4 bit"];
+  sub -> dly -> dsp;
+  cnu -> dsp [label="new message"];
+  cnu -> msg [constraint=false];
+  dsp -> post [constraint=false, label="to the slot that needs the column next", color="#8250DF", fontcolor="#8250DF"];
+  dsp -> hard;
+}

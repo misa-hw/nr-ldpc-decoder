@@ -111,6 +111,19 @@ def run(tb, test, seed, verbosity="UVM_LOW", gui=False, waves=False, extra=""):
     return ok, log
 
 
+# Bins of the covergroup in nr_scoreboard.svh. Every one has to be hit in a regression.
+GOALS = {"dec": {"snr": 4, "iters": 4, "gap": 3, "early": 2, "used": 3, "fail": 2}}
+
+
+def coverage(tb, logs):
+    want = {f"{p}[{i}]" for p, n in GOALS.get(tb, {}).items() for i in range(n)}
+    if not want:
+        return True
+    hit = {b for l in logs for m in re.findall(r"\[COVER\](.*)", l.read_text()) for b in m.split()}
+    print(f"{tb}: {len(want & hit)} of {len(want)} coverage bins hit", *sorted(want - hit))
+    return want <= hit
+
+
 def cmd_run(a):
     if not a.no_build and not build(a.tb):
         sys.exit(1)
@@ -144,6 +157,8 @@ def cmd_regress(a):
         print(f"{'PASS' if ok else 'FAIL'}  {tb:8s} {test:28s} seed={seed}")
         fails += not ok
     print(f"\n{len(res) - fails}/{len(res)} passed")
+    for tb in tbs:
+        fails += not coverage(tb, [log for (t, _, _), (_, log) in res if t == tb])
     sys.exit(1 if fails else 0)
 
 
