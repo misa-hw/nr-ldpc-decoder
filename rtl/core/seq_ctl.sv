@@ -22,7 +22,10 @@ module seq_ctl
   logic [2:0]    word;
   logic [4:0]    fw;
   logic          end_row, end_it, end_q, end_q2;
-  logic [FW-1:0] fr_q, fr_q2;
+  logic [FW-1:0] fr_e, fr_q, fr_q2;
+  logic          e_load, e_last;
+  logic [2:0]    e_ibuf;
+  logic [5:0]    e_it, iters_q;
 
   logic          busy [FRAMES], load [FRAMES], last [FRAMES], first [FRAMES];
   logic [1:0]    phase [FRAMES];
@@ -31,7 +34,6 @@ module seq_ctl
   logic [2:0]    seq;
 
   assign end_row = word == 3'(W - 1);
-  assign end_it  = end_row && step == 2'd3;
 
   always_ff @(posedge clk_i) begin
     if (!rst_n_i) begin
@@ -46,26 +48,34 @@ module seq_ctl
     end
   end
 
-  // Advance the frame that just finished an iteration, compare, then decide
-  // whether its next iteration also loads
+  // The frame's next row starts much later, so the update takes four short steps:
+  // pick its state, advance it, compare, decide whether the next iteration loads
   logic       nxt_last, nxt_busy, nxt_first, nxt_late;
   logic [5:0] last_it;
   logic [5:0] late_it;
 
   always_ff @(posedge clk_i) begin
+    end_it <= end_row && step == 2'd3;
+    fr_e   <= fr;
+    e_load <= load[fr];
+    e_last <= last[fr];
+    e_ibuf <= ibuf[fr];
+    e_it   <= it[fr] + 1'b1;
     end_q  <= end_it;
-    fr_q   <= fr;
-    iter_o <= end_it && busy[fr];
+    fr_q   <= fr_e;
+    iter_o <= end_it && busy[fr_e];
     end_q2 <= end_q;
     fr_q2  <= fr_q;
     take_o <= 1'b0;
-    last_it   <= iters_i - 1'b1;
-    late_it   <= (iters_i > 6'd4) ? iters_i - 6'd4 : '0;
+    iters_q   <= iters_i;
+    last_it   <= iters_q - 1'b1;
+    late_it   <= (iters_q > 6'd4) ? iters_q - 6'd4 : '0;
     nxt_busy  <= busy[fr_q];
     nxt_last  <= !busy[fr_q] || it[fr_q] == last_it || (stop_i && stable_i[fr_q] && it[fr_q] > 6'd1);
     nxt_first <= it[fr_q] == '0;
     nxt_late  <= it[fr_q] >= late_it;
     if (!rst_n_i) begin
+      end_it <= 1'b0;
       end_q <= 1'b0;
       end_q2 <= 1'b0;
       seq   <= '0;
@@ -75,15 +85,10 @@ module seq_ctl
       end
     end else begin
       if (end_it) begin
-        if (load[fr]) begin
-          busy[fr] <= 1'b1;
-          it[fr]   <= '0;
-          obuf[fr] <= ibuf[fr];
-        end else if (last[fr]) begin
-          busy[fr] <= 1'b0;
-        end else begin
-          it[fr] <= it[fr] + 1'b1;
-        end
+        it[fr_e] <= e_load ? '0 : e_it;
+        if (e_load)      busy[fr_e] <= 1'b1;
+        else if (e_last) busy[fr_e] <= 1'b0;
+        if (e_load)      obuf[fr_e] <= e_ibuf;
       end
       if (end_q2) begin
         last[fr_q2]  <= nxt_busy && nxt_last;

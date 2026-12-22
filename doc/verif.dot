@@ -1,0 +1,30 @@
+digraph nr_ldpc_verif {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.3, ranksep=0.6,
+         splines=spline, bgcolor="white", pad=0.3, newrank=true, labelloc=t, labeljust=l,
+         label=<<b>How the decoder is checked</b>  ·  three independent paths, all bit for bit>];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10,
+         fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.12,0.06"];
+  edge  [fontname="DejaVu Sans", fontsize=8, color="#57606A", arrowsize=0.6, fontcolor="#57606A"];
+
+  subgraph cluster_sw {
+    label="software"; style="rounded,filled"; fillcolor="#FFF1E5"; color="#FB8F44"; fontcolor="#BC4C00";
+    ref  [label="RefDecoder (C++)\nwritten check by check\nfrom the algorithm"];
+    fast [label="FastDecoder (AVX2)\nsame arithmetic, 32 checks at once"];
+    twin [label="ChipModel\nsame random bits, encoder\nand noise as the chip"];
+  }
+  subgraph cluster_sim {
+    label="simulation"; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
+    uvm  [label="UVM in xsim: ldpc_decoder\nown Gaussian noise, gaps, resets,\niteration counts, early stop"];
+    veri [label="Verilator: bench_core\nwhole on-chip system\nthousands of frames"];
+  }
+  subgraph cluster_hw {
+    label="board"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
+    chip [label="ldpc_top on the xc7a100t\nmillions of frames"];
+  }
+
+  ref -> fast [dir=both, label="make test-model\nevery bit"];
+  fast -> twin;
+  ref -> uvm [label="DPI, every\noutput word"];
+  twin -> veri [label="counters and signature"];
+  twin -> chip [label="ldpc.py verify\ncounters and signature"];
+}
