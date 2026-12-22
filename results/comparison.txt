@@ -1,5 +1,5 @@
-5G NR LDPC decoder, base graph 1, Z = 384, rows 0 to 4
-N = 10368 code bits (384 of the 27 columns x 384, two columns are never sent), K = 8448 data bits
+5G NR LDPC decoder: one code, base graph 1, Z = 384, rows 0 to 4, no rate matching or HARQ
+N = 10368 code bits (27 columns x 384, two of them are never sent), K = 8448 data bits, rate 0.88
 
 THROUGHPUT
 Coded throughput counts all 10368 bits of a codeword, as the papers do. Multiplied by the
@@ -7,53 +7,82 @@ number of iterations it no longer depends on how many iterations a paper chose.
 
 design                          device                     clock   iter.  coded    coded x iter.  LUT      FF       BRAM36  DSP
                                                            MHz            Gb/s     Gb/s
+Altera 5G LDPC-V, standard [2]  Agilex 7                   498     8      6.27     50.1           74.9k ALM         908 M20K  1
+Petrovic et al. 2020 [1]        Zynq UltraScale+ ZU28DR    404.8   10     4.92     49.1           96,625   87,751   136.5   not given
 Petrovic et al. 2020 [1]        Virtex-7 690T              261     10     3.17     31.7           100,929  85,431   136.5   not given
-Petrovic et al. 2020 [1]        Zynq UltraScale+ ZU28DR    404.8   10     4.92     49.1            96,625  87,751   136.5   not given
-2024 paper, other code [2]      Virtex-7 980T              304.5   6      8.25     49.5           382,786  32,898   none    none
 AMD SD-FEC hard block [3]       Zynq UltraScale+ RFSoC     667     8      2.66     21.2           not made of LUTs
 Ren et al. 2023, chip [4]       28 nm ASIC                 895     4      24.42    97.7           not an FPGA
+2024 paper, other code [5]      Virtex-7 980T              304.5   6      8.25*    49.5           382,786  32,898   none    none
 target set before the design    Artix-7 100T, slowest -1   309     10     10.0     100
-this design, first version      Artix-7 100T, slowest -1   200     10     6.48     64.8            49,307  79,052    96.5   160
-this design                     Artix-7 100T, slowest -1   300     10     9.72     97.2            51,957  105,058   96.5   160
-  the decoder alone                                                                                45,134  89,310    95     160
+this design, first version      Artix-7 100T, slowest -1   200     10     6.48     64.8           49,307   79,052   96.5   160
+this design, peak **            Artix-7 100T, slowest -1   312.5  10     10.125    101.2          50,827   106,567  96.5   160
+  the decoder alone                                                                               43,984   90,803   95     160
 
-The highest published number for a 5G decoder on an FPGA that we found is 49.5 Gb/s x iterations.
-This design reaches 97.2, twice as much, on a smaller chip of the slowest speed grade and with
-about half the LUTs of [1]. The target of 100 was missed by 3 %.
+*  derived: the paper gives 49.5 for a code with 13 rows and N = 13440, not comparable row by row
+** the board has no heat sink. Full speed lasts about two seconds, see below.
+
+RESULT
+- The highest number for a 5G decoder on an FPGA that we found is 50.1 Gb/s x iterations. This
+  design reaches 101.2 at the same iteration count, 2.0 times as much, on a small chip of the
+  slowest speed grade. The target of 100 was reached.
+- At an equal error rate the lead is smaller. 10 iterations with 3-bit messages correct as much
+  as 7.3 iterations of a conventional decoder (fer_reference.csv, 3.8 to 4.0 dB). Counted that
+  way it is 74 Gb/s x iterations, 1.48 times the best published one.
+- Bigger chips are faster in total: Altera quotes 13.2 Gb/s data for three decoders on one
+  Agilex 7 with 250k ALMs [6], without the iteration count.
 
 FAIR COMPARISON
-- One code per bitstream here. [1], [3] and [4] switch between code sizes and rates while
-  running, which costs them logic and clock speed. This is the largest advantage of this design.
+- One code per bitstream here. [1] to [4] switch between code sizes and rates while running,
+  [2] also contains rate matching and HARQ. That costs them logic and clock speed. This is the
+  largest advantage of this design.
+- About half the LUTs of [1], but more flip-flops and 160 DSP blocks for the saturating adders.
 - 3-bit messages here, 6 bits in [1]. The price is 0.18 dB at a frame error rate of 0.1 and
   0.19 dB at 0.01 against 8-bit values with 6-bit messages, and an error floor that starts at
   2e-4 (fer.svg). 5G runs near 0.1 and repeats failed frames, so the floor hardly matters there.
+- "x iterations" holds from 8 iterations on. Below that the test system and the frame buffers
+  need about 228 clocks per frame: at 4 iterations 14.21 Gb/s, 56.8 Gb/s x iterations. The chip
+  of [4] is quoted at 4 iterations.
 - Virtex-7 and Artix-7 share the same 28 nm fabric, the Virtex-7 is the faster family.
-  UltraScale+ is two generations newer.
-- The numbers of [1] and [2] come from place and route reports, [3] from the data sheet, [4]
-  from layout. Those of this design are measured on the board.
-- [2] uses rate 2/3 and N = 13440, its number is as published.
+  UltraScale+ is two generations newer, Agilex 7 is a 10 nm chip.
+- The numbers of [1] and [5] come from place and route reports, [2] and [3] from the vendor,
+  [4] from layout. Those of this design are measured on the board.
+- [2] is given as 5.106 Gb/s data at E = 10136, a slightly longer code; converted here to
+  10368 bits per 8448 data bits.
 
-MEASURED ON THE BOARD (QMTech Wukong, xc7a100t-1, no heat sink)
-- Clock 300.000 MHz against the 50 MHz crystal, 320.00 clocks per frame at 10 iterations, from
-  the cycle counter on the chip between two snapshots at full speed.
-- 9.72 Gb/s coded, 7.92 Gb/s data. With early stop at 4.2 dB 7.9 iterations on average and
-  12.2 Gb/s coded, 9.9 Gb/s data.
-- That is the speed while running. Without a heat sink the chip reaches 80 C after about two
-  seconds and then pauses by itself: over four minutes it ran 31 % of the time, 2.9 Gb/s.
-- Core voltage under full load 0.96 V on average, single samples down to 0.93 V. The chip is
-  specified from 0.95 V on. All results stayed bit exact, but the board's supply is at its limit.
+MEASURED ON THE BOARD (QMTech Wukong, xc7a100t-1, no heat sink), log in board.txt
+- Bitstream from commit b4720c3, the board reports it.
+- Clock 312.5 MHz. The counter behind it uses the same crystal, so the ratio to the crystal is
+  measured, not the crystal itself. 320.00 clocks per frame at 10 iterations, from the cycle
+  counter on the chip between two snapshots at full speed.
+- 10.125 Gb/s coded, 8.25 Gb/s data. One frame takes about 1,700 clocks from its first value in to its
+  last bit out, 5.4 us.
+- With early stop at 4.2 dB 7.94 iterations on average and 12.75 Gb/s coded. That rule only
+  looks for decisions that no longer change, it is no parity check, and it raises the frame
+  error rate at 4.2 dB from 1.9e-4 to 3.3e-4.
+- Without a heat sink the chip reaches 80 C after about two seconds and then pauses by itself:
+  over five minutes it ran 29 % of the time, 2.8 Gb/s coded.
+- Core voltage at full speed 0.958 V on average, 0.931 to 0.987 V in single samples, and 0.91 to
+  1.06 V while the load changes. The chip is specified from 0.95 V on and the timing analysis
+  assumes that, so the supply of the board is at its limit. All results stayed bit exact.
 
 CORRECTNESS
-- Every output bit of 400,000 frames (3.4e9 bits, 178,198 frames undecodable) has the same
-  signature on the board and in the software model.
-- Timing met: setup +0.001 ns, hold +0.012 ns. CDC report: only synchronised crossings.
+- Every output bit of 20,000,000 frames (1.69e11 bits, 8,018,544 frames undecodable) has the
+  same signature on the board and in the software model.
+- The model is written from the algorithm, but shares the row order and the early stop rule with
+  the RTL. That these are a good decoder is shown by the error rate, not by the comparison.
+- Timing met: setup +0.004 ns, hold +0.011 ns (reports.txt), after the last two paths were repaired
+  by a script (scripts/repair.tcl). CDC report: only synchronised crossings.
 
 SOURCES
 [1] V. Petrovic, M. Markovic, D. El Mezeni, L. Saranovac, A. Radosevic, Flexible High Throughput
     QC-LDPC Decoder with Perfect Pipeline Conflicts Resolution and Efficient Hardware Utilization, IEEE TCAS-I 2020, table II
     http://tnt.etf.bg.ac.rs/~petrovicv/publications/journal/2020_TCASI%20-%20Petrovic%20et.%20al.%20-%20Flexible%20High%20Throughput%20QC-LDPC%20Decoder.pdf
-[2] Technologies 2024, 12(11), 215, table 3   https://doi.org/10.3390/technologies12110215
+[2] Altera, 5G LDPC-V IP User Guide 24.1 (document 683670), tables 3 and 14
+    https://docs.altera.com/r/docs/683670/24.1/5g-ldpc-v-ip-user-guide/g-ldpc-v-performance-and-resources
 [3] AMD PG256 throughput tables, 5g_graph1_kb22_l5_p384
     https://download.amd.com/docnav/documents/ip_attachments/sd-fec-throughput-latency.html
 [4] Y. Ren, H. Harb, Y. Shen, A. Balatsoukas-Stimming, A. Burg, A Generalized Adjusted
     Min-Sum Decoder for 5G LDPC Codes: Algorithm and Implementation, equation 15   https://arxiv.org/abs/2310.15801
+[5] Technologies 2024, 12(11), 215, table 3   https://doi.org/10.3390/technologies12110215
+[6] Altera white paper, Enable 6G Future-Proof Intelligent Co-Processing for RANs, table 1
+    https://docs.altera.com/api/khub/documents/qAVYfdJWoARfQDwKG5ruVw/content

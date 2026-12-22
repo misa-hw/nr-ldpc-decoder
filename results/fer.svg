@@ -29,19 +29,19 @@
 <text x="406.0" y="456.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Eb/N0 in dB</text>
 <line x1="78" x2="734" y1="127.3" y2="127.3" stroke="#666666" stroke-dasharray="4 4"/>
 <text x="734.0" y="120.3" font-size="11" fill="#666666" text-anchor="end" font-weight="400">typical 5G operating point, retransmission does the rest</text>
-<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" points="78.0,70.0 150.9,70.1 223.8,76.0 260.2,88.5 296.7,112.7 333.1,150.1 369.6,200.4 406.0,253.4 442.4,283.8 515.3,309.3 588.2,337.1 734.0,384.4"/>
-<circle cx="78.0" cy="70.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.2 dB: 1.0e+00, 234459 errors in 234460 frames</title></circle>
-<circle cx="150.9" cy="70.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.4 dB: 9.9e-01, 181200 errors in 182216 frames</title></circle>
-<circle cx="223.8" cy="76.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.6 dB: 7.9e-01, 106515 errors in 135427 frames</title></circle>
-<circle cx="260.2" cy="88.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.7 dB: 4.7e-01, 47588 errors in 100216 frames</title></circle>
-<circle cx="296.7" cy="112.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.8 dB: 1.8e-01, 18930 errors in 105027 frames</title></circle>
-<circle cx="333.1" cy="150.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.9 dB: 4.0e-02, 3762 errors in 93896 frames</title></circle>
-<circle cx="369.6" cy="200.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.0 dB: 5.3e-03, 1329 errors in 250248 frames</title></circle>
-<circle cx="406.0" cy="253.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.1 dB: 6.3e-04, 1026 errors in 1623288 frames</title></circle>
-<circle cx="442.4" cy="283.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.2 dB: 1.9e-04, 1004 errors in 5373828 frames</title></circle>
-<circle cx="515.3" cy="309.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.4 dB: 6.7e-05, 428 errors in 6392712 frames</title></circle>
-<circle cx="588.2" cy="337.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.6 dB: 2.2e-05, 139 errors in 6343128 frames</title></circle>
-<circle cx="734.0" cy="384.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>5.0 dB: 3.3e-06, 21 errors in 6391353 frames</title></circle>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" points="78.0,70.0 150.9,70.1 223.8,76.0 260.2,88.5 296.7,112.8 333.1,150.4 369.6,200.5 406.0,253.7 442.4,283.7 515.3,309.3 588.2,337.1 734.0,384.4"/>
+<circle cx="78.0" cy="70.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.2 dB: 1.0e+00, 244187 errors in 244188 frames</title></circle>
+<circle cx="150.9" cy="70.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.4 dB: 9.9e-01, 242820 errors in 244168 frames</title></circle>
+<circle cx="223.8" cy="76.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.6 dB: 7.9e-01, 161646 errors in 205476 frames</title></circle>
+<circle cx="260.2" cy="88.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.7 dB: 4.7e-01, 73663 errors in 155148 frames</title></circle>
+<circle cx="296.7" cy="112.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.8 dB: 1.8e-01, 24070 errors in 133983 frames</title></circle>
+<circle cx="333.1" cy="150.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>3.9 dB: 4.0e-02, 4886 errors in 123516 frames</title></circle>
+<circle cx="369.6" cy="200.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.0 dB: 5.3e-03, 1248 errors in 235772 frames</title></circle>
+<circle cx="406.0" cy="253.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.1 dB: 6.3e-04, 1002 errors in 1600739 frames</title></circle>
+<circle cx="442.4" cy="283.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.2 dB: 1.9e-04, 1008 errors in 5389680 frames</title></circle>
+<circle cx="515.3" cy="309.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.4 dB: 6.7e-05, 442 errors in 6605896 frames</title></circle>
+<circle cx="588.2" cy="337.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>4.6 dB: 2.2e-05, 141 errors in 6414156 frames</title></circle>
+<circle cx="734.0" cy="384.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>5.0 dB: 3.3e-06, 21 errors in 6385000 frames</title></circle>
 <circle cx="486.2" cy="260.8" r="4.5" fill="#257de0"/>
 <text x="497.2" y="264.8" font-size="12" fill="#191919" text-anchor="start" font-weight="600">this decoder, 3-bit messages</text>
 <text x="497.2" y="280.8" font-size="11" fill="#666666" text-anchor="start" font-weight="400">measured on the board</text>

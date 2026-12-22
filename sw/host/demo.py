@@ -12,7 +12,7 @@ TTY = sys.stdout.isatty()
 
 # Published decoders for the same code (N = 10368, K = 8448), Gb/s coded x iterations.
 # Sources and conditions are in results/comparison.txt
-PUBLISHED = (("Virtex-7, 2020", 31.7), ("Altera, Agilex 7", 49.0), ("UltraScale+, 2020", 49.1), ("28 nm ASIC, 2023", 97.7))
+PUBLISHED = (("Virtex-7, 2020", 31.7), ("Altera, Agilex 7", 50.1), ("UltraScale+, 2020", 49.1), ("28 nm ASIC, 2023", 97.7))
 
 
 def cpu_name():
@@ -105,13 +105,13 @@ def check(b, m, iters, frames):
 def demo(b, m, a):
     iters = (a.iters or [10])[0]
     t, v = b.sensors()
-    if t > 60:
-        print(f"{DIM}the chip has no heat sink and is at {t:.0f} C, waiting for 60 C ...{OFF}")
-        t = b.cool_down(60)
+    if t > 50:
+        print(f"{DIM}the chip has no heat sink and is at {t:.0f} C, waiting for 50 C ...{OFF}")
+        t = b.cool_down(50)
     print(f"{BOLD}5G NR LDPC decoder on an Artix-7 100T{OFF}  base graph 1, Z = 384, {K} data bits per frame, rate 0.88")
     print(f"{b.lanes} x 5 check rows per clock, {b.frames_in_flight} frames interleaved, "
           f"{b.clock_hz / 1e6:.2f} MHz, chip {t:.0f} C, {v:.2f} V")
-    _, sw = race(b, m, iters, 3)
+    _, sw = race(b, m, iters, 2)
     curve(b, m, iters, [3.2, 3.6, 3.8, 3.9, 4.0, 4.1, 4.2, 4.3], 1.5, sw)
     bad = check(b, m, iters, 20_000)
     print()

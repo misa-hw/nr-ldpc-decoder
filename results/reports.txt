@@ -1,0 +1,48 @@
+Excerpts of the Vivado reports of bitstream/ldpc_top.bit, commit b4720c3, 312.5 MHz
+
+TIMING
+setup WNS +0.004 ns, 0 of 219687 paths late   hold WHS +0.011 ns, 0 of 219614 late   pulse width +0.256 ns
+
+Clock                     Waveform(ns)         Period(ns)      Frequency(MHz)
+-----                     ------------         ----------      --------------
+clk50_i                   {0.000 10.000}       20.000          50.000          
+  clk_early_clk_wiz_core  {-0.400 1.200}       3.200           312.500         
+  clk_host_clk_wiz_core   {0.000 10.000}       20.000          50.000          
+  clk_mmcm                {0.000 1.600}        3.200           312.500         
+  clkfbout_clk_wiz_core   {0.000 10.000}       20.000          50.000          
+
+UTILISATION
+| Slice LUTs                 |  50827 |     0 |          0 |     63400 | 80.17 |
+|   LUT as Logic             |  39386 |     0 |          0 |     63400 | 62.12 |
+|   LUT as Memory            |  11441 |     0 |          0 |     19000 | 60.22 |
+| Slice Registers            | 106567 |     2 |          0 |    126800 | 84.04 |
+| Slice                                      |  15835 |     0 |          0 |     15850 | 99.91 |
+|   LUT as Distributed RAM                   |   5780 |     0 |            |           |       |
+|   LUT as Shift Register                    |   5661 |     0 |            |           |       |
+| Block RAM Tile    | 96.5 |     0 |          0 |       135 | 71.48 |
+| DSPs           |  160 |     0 |          0 |       240 | 66.67 |
+
+BY MODULE
+|           Instance          |               Module              | Total LUTs | Logic LUTs | LUTRAMs | SRLs |   FFs  | RAMB36 | RAMB18 | DSP Blocks |
+| ldpc_top                    |                             (top) |      50827 |      39386 |    5780 | 5661 | 106567 |     96 |      1 |        160 |
+|   u_bench                   |                        bench_core |      50549 |      39108 |    5780 | 5661 | 106006 |     96 |      1 |        160 |
+|     u_chk                   |                         err_check |        306 |        306 |       0 |    0 |    773 |      0 |      0 |          0 |
+|     u_dec                   |                      ldpc_decoder |      43984 |      33697 |    4658 | 5629 |  90803 |     95 |      0 |        160 |
+
+CLOCK CROSSINGS (report_cdc)
+ID     Severity  Count  Description
+-----  --------  -----  ------------------------------------------
+CDC-3  Info          8  1-bit synchronized with ASYNC_REG property
+
+METHODOLOGY AND DRC
+| XDCH-1 | Warning  | Hold option missing in multicycle path constraint | 1      |
+| DPIP-1 | Warning  | Input pipelining | 3      |
+XDCH-1: on purpose, the hold check of the clock enable stays at its strict default.
+DPIP-1: three DSP inputs without the register inside the block, timing is met without it.
+
+POWER ESTIMATE (no heat sink, no fan, 25 C)
+| Total On-Chip Power (W)  | 8.629 (Junction temp exceeded!) |
+| Dynamic (W)              | 7.835                           |
+| Device Static (W)        | 0.794                           |
+| Junction Temperature (C) | 123.2                           |
+Without a heat sink the chip can not run like this for long. thermal_guard stops the clock at 80 C.

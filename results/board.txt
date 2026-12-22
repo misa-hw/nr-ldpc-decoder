@@ -1,0 +1,55 @@
+built from commit b4720c3, 48 lanes, 4 frames interleaved, core clock 312.500 MHz, die 43.3 C, VCCINT 0.997 V, between 0.993 and 1.019 V since the last clear
+core clock 312.500 MHz (measured against the 50 MHz crystal), built from commit b4720c3
+ 10 iterations: 981546 frames in 314094887 clocks = 320.00 per frame, 8.250 Gb/s information, 10.125 Gb/s coded, 101.2 Gb/s x iterations, FER 1.9e-04, 74 C, 0.933 to 1.041 V
+  8 iterations: 1227777 frames in 314310850 clocks = 256.00 per frame, 10.313 Gb/s information, 12.656 Gb/s coded, 101.2 Gb/s x iterations, FER 1.5e-03, 78 C, 0.934 to 1.029 V
+  4 iterations: 1379304 frames in 314481257 clocks = 228.00 per frame, 11.579 Gb/s information, 14.211 Gb/s coded, 56.8 Gb/s x iterations, FER 9.5e-01, 77 C, 0.921 to 1.039 V
+core clock 312.500 MHz (measured against the 50 MHz crystal), built from commit b4720c3
+ 10 iterations at most, 7.94 on average: 1237114 frames in 314417663 clocks = 254.15 per frame, 10.387 Gb/s information, 12.748 Gb/s coded, 101.2 Gb/s x iterations, FER 3.3e-04, 78 C, 0.928 to 1.033 V
+PASS: 20000000 frames, 1.690e+11 decoded bits, 8018544 of the frames undecodable, 0 of 200 runs differ, up to 80 C, 0.908 to 1.062 V
+    30 s  1.3126e+07 frames  frame errors 2440  bit errors 13631  BER 1.23e-07  9.916 Gb/s coded, running 46% of the time  78.3 C  0.955 V
+    60 s  2.1971e+07 frames  frame errors 4096  bit errors 26462  BER 1.43e-07  9.887 Gb/s coded, running 38% of the time  78.6 C  1.010 V
+    90 s  3.0007e+07 frames  frame errors 5644  bit errors 37916  BER 1.50e-07  9.873 Gb/s coded, running 35% of the time  79.4 C  1.003 V
+   120 s  3.7691e+07 frames  frame errors 7011  bit errors 47454  BER 1.49e-07  9.865 Gb/s coded, running 33% of the time  77.2 C  1.002 V
+   150 s  4.5233e+07 frames  frame errors 8429  bit errors 61721  BER 1.62e-07  9.859 Gb/s coded, running 32% of the time  79.9 C  0.956 V
+   180 s  5.2630e+07 frames  frame errors 9859  bit errors 68557  BER 1.54e-07  9.855 Gb/s coded, running 31% of the time  75.9 C  0.957 V
+   210 s  5.9982e+07 frames  frame errors 11274  bit errors 75400  BER 1.49e-07  9.852 Gb/s coded, running 30% of the time  79.5 C  0.966 V
+   240 s  6.7302e+07 frames  frame errors 12678  bit errors 82573  BER 1.45e-07  9.850 Gb/s coded, running 30% of the time  77.9 C  1.010 V
+   270 s  7.4560e+07 frames  frame errors 14045  bit errors 90298  BER 1.43e-07  9.848 Gb/s coded, running 29% of the time  77.5 C  1.007 V
+   300 s  8.1813e+07 frames  frame errors 15460  bit errors 103528  BER 1.50e-07  9.847 Gb/s coded, running 29% of the time  77.4 C  1.013 V
+the chip has no heat sink and is at 75 C, waiting for 60 C ...
+5G NR LDPC decoder on an Artix-7 100T  base graph 1, Z = 384, 8448 data bits per frame, rate 0.88
+48 x 5 check rows per clock, 4 frames interleaved, 312.50 MHz, chip 60 C, 1.01 V
+
+1. The same decoder on the FPGA and on this computer, 10 iterations
+  CPU: Intel(R) Core(TM) i5-8500T CPU @ 2.10GHz, 6 threads with AVX2
+  FPGA               █████████████████████████████████████           10.001 Gb/s coded   8.149 Gb/s data     964,577 frames/s
+  FPGA, early stop   ██████████████████████████████████████████████  12.409 Gb/s coded  10.111 Gb/s data   1,196,823 frames/s
+  CPU, 6 cores       ████                                             1.073 Gb/s coded   0.875 Gb/s data     103,533 frames/s
+  9 times faster at 312 MHz, counted by the chip's own cycle counter (926,187 frames in 300,062,602 clocks).
+  Early stop: 7.9 iterations on average
+
+  Against published 5G decoders on the same code, Gb/s x iterations
+  this board         ██████████████████████████████████████████████  100.0
+  Virtex-7, 2020     ███████████████                                  31.7
+  Altera, Agilex 7   ███████████████████████                          49.0
+  UltraScale+, 2020  ███████████████████████                          49.1
+  28 nm ASIC, 2023   █████████████████████████████████████████████    97.7
+  The published ones switch between code sizes at run time, this one is built for one size.
+
+2. Frame error rate while noise is turned down, live from the board
+    Eb/N0  channel BER  decoded BER       FER       frames  CPU would need
+   3.20dB     2.76e-02     5.69e-02   1.0e+00      804,112       8 s  
+   3.60dB     2.23e-02     1.14e-02   7.9e-01      475,970       5 s  
+   3.80dB     2.00e-02     7.98e-04   1.8e-01      463,536       4 s  ▪▪▪
+   3.90dB     1.88e-02     1.08e-04   3.9e-02      428,035       4 s  ▪▪▪▪▪▪
+   4.00dB     1.77e-02     1.04e-05   5.1e-03      435,340       4 s  ▪▪▪▪▪▪▪▪▪
+   4.10dB     1.67e-02     1.71e-06   5.9e-04      435,713       4 s  ▪▪▪▪▪▪▪▪▪▪▪▪▪
+   4.20dB     1.57e-02     4.19e-08   1.8e-04      423,269       4 s  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
+   4.30dB     1.48e-02     2.94e-08   1.1e-04      410,066       4 s  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
+  chip now at 78 C; above 80 C it pauses by itself, the speed figures leave pauses out
+  4.1 GB of data decoded in 12 s, longer blue bars are better
+
+3. Is it right? 20,000 frames again in the software model, same seed
+  3.8 dB  board signature bebd095acf1e604d  model bebd095acf1e604d  132122/132122 bit errors  IDENTICAL
+  4.0 dB  board signature 9b34fb86b4ddff1d  model 9b34fb86b4ddff1d  1425/1425 bit errors  IDENTICAL
+
