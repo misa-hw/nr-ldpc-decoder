@@ -47,7 +47,7 @@ module ch_buf
   logic [P*MB-1:0] d_q;
 
   always_ff @(posedge clk_i) begin
-    for (int b = 0; b < 7; b++) we_q[b] <= valid_i && rst_n_i && COL_BUS[col] == 3'(b);
+    for (int b = 0; b < 7; b++) we_q[b] <= valid_i && COL_BUS[col] == 3'(b);
     wa_q  <= {COL_WIN[col], wbuf, word};
     d_q   <= data_i;
   end

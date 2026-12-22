@@ -6,7 +6,7 @@ module bench_core
 (
   input  logic        clk_i,
   input  logic        clk_dp_i,        // same clock behind a BUFGCE
-  output logic        dp_ce_o,
+  (* keep = "true" *) output logic dp_ce_o,
   input  logic        rst_n_i,
   input  logic        wr_i,
   input  logic        rd_i,

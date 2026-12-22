@@ -141,7 +141,7 @@ def emit(g, d):
         chfirst[s][t] = 1
         col_bus[c], col_win[c], col_sh[c] = b, k, sh
     col_bus[26], col_sh[26] = 6, d["sh"][4, 26]
-    enc = [[(Z - g[r, c]) % Z if (r, c) in g else 511 for c in range(22)] for r in range(5)]
+    enc = [[g[r, c] % Z if (r, c) in g else 511 for c in range(22)] for r in range(5)]
     hout = [[0] * 4 for _ in range(20)]
     for s, t, _ in d["hard"]:
         hout[s][t] = 1
@@ -172,7 +172,7 @@ def emit(g, d):
     p(param("HARD_SLOT", [h[0] for h in d["hard"]], 5))
     p(param("HARD_SEL", [int(h[1] == 3) for h in d["hard"]], 1))
     p(param("HARD_SHIFT", [h[2] for h in d["hard"]], 9))
-    p("  // Encoder: right rotation of each information column per row, 511 = no edge")
+    p("  // Encoder: cyclic shift of each information column per row, 511 = no edge")
     p(param("ENC", enc, 9))
     p("endpackage")
     return "\n".join(L) + "\n"

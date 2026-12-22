@@ -32,8 +32,8 @@ module nr_encoder
   function automatic lane_t col_lanes();
     for (int c = 0; c < 32; c++) col_lanes[c] = (c < 27) ? 6'(int'(COL_SHIFT[c % 27]) % P) : '0;
   endfunction
-  function automatic word_t enc_words(int r);
-    for (int c = 0; c < 32; c++) enc_words[c] = (c < 22) ? 3'(int'(ENC[r][c % 22]) / P) : '0;
+  function automatic word_t enc_start(int r);
+    for (int c = 0; c < 32; c++) enc_start[c] = (c < 22) ? 3'((W - (int'(ENC[r][c % 22]) / P) % W) % W) : '0;
   endfunction
   function automatic lane_t enc_lanes(int r);
     for (int c = 0; c < 32; c++) enc_lanes[c] = (c < 22) ? 6'(int'(ENC[r][c % 22]) % P) : '0;
@@ -45,17 +45,18 @@ module nr_encoder
   typedef enum logic [2:0] {S_IDLE, S_INFO, S_FLUSH, S_P22, S_GAP, S_REST, S_WAIT} state_e;
   state_e     st;
   logic [4:0] col;
-  logic [2:0] w;
+  logic [3:0] w;                       // a column is sent with its first word repeated
   logic [2:0] cnt;
   logic [1:0] wb;
   logic [2:0] used;
-  logic       info_en, made, freed, start_ok;
+  logic       info_en, active, made, freed, start_ok;
   logic [63:0] info;
 
   xs128 #(.ID(1000)) u_i0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(info_en), .q_o(info[31:0]));
   xs128 #(.ID(1001)) u_i1 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(info_en), .q_o(info[63:32]));
 
-  assign info_en = st == S_INFO;
+  assign active  = st == S_INFO;
+  assign info_en = active && w != 4'(W);
 
   always_ff @(posedge clk_i) begin
     start_o <= 1'b0;
@@ -74,7 +75,7 @@ module nr_encoder
         end
         S_INFO: begin
           w <= w + 1'b1;
-          if (w == 3'(W - 1)) begin
+          if (w == 4'(W)) begin
             w   <= '0;
             col <= col + 1'b1;
             if (col == 5'd21) begin
@@ -89,7 +90,7 @@ module nr_encoder
         end
         S_P22, S_REST: begin
           w <= w + 1'b1;
-          if (w == 3'(W - 1)) begin
+          if (w == 4'(W - 1)) begin
             w   <= '0;
             cnt <= '0;
             st  <= (st == S_P22) ? S_GAP : S_WAIT;
@@ -99,10 +100,7 @@ module nr_encoder
             end
           end
         end
-        S_GAP: begin
-          cnt <= cnt + 1'b1;
-          if (cnt == 3'd3) st <= S_REST;
-        end
+        S_GAP: st <= S_REST;
         S_WAIT: begin                      // until start_ok has seen the new count
           cnt <= cnt + 1'b1;
           if (cnt == 3'd3) st <= S_IDLE;
@@ -119,74 +117,62 @@ module nr_encoder
   logic [4:0]   icol1;
   logic [2:0]   iw1;
   logic [1:0]   wb1;
-  logic [P-1:0] id1, id2;
+  logic [P-1:0] id1, id2, first;
   always_ff @(posedge clk_i) begin
     iv1   <= info_en;
     icol1 <= col;
-    iw1   <= w;
+    iw1   <= w[2:0];
     wb1   <= wb;
-    id1   <= info[P-1:0];
+    id1   <= info_en ? info[P-1:0] : first;
+    if (w == '0) first <= info[P-1:0];
     id2   <= id1;
     if (iv1) imem[{wb1, icol1, iw1}] <= id1;
   end
 
-  // Row sums: rotate the word, then every lane adds into its own word address
+  // Row sums: every row aligns the column to its own checks and adds it up
   logic [2:0]   sra;
   logic [P-1:0] sum_q [5];
   for (genvar r = 0; r < 5; r++) begin : g_row
-    localparam word_t EW = enc_words(r);
+    localparam word_t EW = enc_start(r);
     localparam lane_t ER = enc_lanes(r);
-    (* keep = "true" *) logic [4:0] col_r;
-    (* keep = "true" *) logic       inf_r;
-    logic [2:0]   shw, iw2;
-    logic [5:0]   shr;
-    logic         c0;
-    (* keep = "true" *) logic en;
-    logic [5:0]   rot [3];
-    logic [2:0]   wd  [4], wn;            // word, and the one after it for wrapped lanes
-    logic [3:0]   v, f;
-    logic [P-1:0] r2, r1, r0, rx, rx_q, wrap;
-    logic         we, clr;
+    logic [4:0]   col_r;
+    logic         act_r, head_r;
+    logic         en, head, c0;
+    logic [5:0]   rot;
+    logic [2:0]   first_w, ad, ra, wa;
+    logic [4:0]   hd;
+    logic         al_v, v1, v2, clr, clr1, clr2;
+    logic [P-1:0] al_d, d1, d2;
+    (* ram_style = "distributed" *) logic [P-1:0] acc [8];
+
+    aligner u_al (.clk_i, .valid_i(en), .head_i(head), .rot_i(rot), .data_i(id2), .valid_o(al_v), .data_o(al_d));
 
     always_ff @(posedge clk_i) begin
-      // rotate right by the shift = rotate left by its complement
       col_r  <= col;
-      inf_r  <= info_en;
-      shw    <= EW[col_r];
-      shr    <= ER[col_r];
-      en     <= inf_r && ENC[r][col_r] != 9'd511;
-      iw2    <= iw1;
-      c0     <= icol1 == 5'd0;
-      rot[0] <= shr;
-      wd[0]  <= (4'(iw2) + 4'(shw) >= 4'(W)) ? 3'(4'(iw2) + 4'(shw) - 4'(W)) : 3'(iw2 + shw);
-      v      <= {v[2:0], en};
-      f      <= {f[2:0], c0};
-      r2     <= id2;
-      for (int i = 1; i < 3; i++) rot[i] <= rot[i-1];
-      for (int i = 1; i < 4; i++) wd[i] <= wd[i-1];
-      wn  <= (wd[2] == 3'(W - 1)) ? 3'd0 : wd[2] + 1'b1;
-      we  <= v[3];
-      clr <= f[3];
-      for (int j = 0; j < P; j++) begin
-        for (int s = 0; s < 4; s++) begin
-          if (rot[0][5:4] == 2'(s)) r1[j] <= r2[(j + 2*P - 16 * s) % P];
-          if (rot[1][3:2] == 2'(s)) r0[j] <= r1[(j + P - 4 * s) % P];
-          if (rot[2][1:0] == 2'(s)) rx[j] <= r0[(j + P - s) % P];
-        end
-        wrap[j] <= 6'(j) < rot[2];
-        rx_q[j] <= rx[j];
+      act_r  <= active;
+      head_r <= w == '0;
+      en     <= act_r && ENC[r][col_r] != 9'd511;
+      head   <= head_r;
+      rot    <= ER[col_r];
+      hd     <= {hd[3:0], act_r && head_r};
+      if (hd[0]) begin                       // address of the first aligned word
+        first_w <= EW[col_r];
+        c0      <= col_r == '0;
       end
-    end
-    for (genvar j = 0; j < P; j++) begin : g_l
-      (* ram_style = "distributed" *) logic acc [8];
-      logic [2:0] a;
-      logic       old;
-      assign old = acc[a];
-      always_ff @(posedge clk_i) begin
-        a <= v[3] ? (wrap[j] ? wn : wd[3]) : sra;
-        if (we) acc[a] <= rx_q[j] ^ (old & ~clr);
-        sum_q[r][j] <= old;
-      end
+      if (hd[4])     ad <= first_w;
+      else if (al_v) ad <= (ad == 3'(W - 1)) ? '0 : ad + 1'b1;
+      if (hd[4])     clr <= c0;
+      // read, then write two clocks after the address; columns are one clock apart
+      ra   <= al_v ? ad : sra;
+      v1   <= al_v;
+      d1   <= al_d;
+      clr1 <= clr;
+      sum_q[r] <= acc[ra];
+      wa   <= ra;
+      v2   <= v1;
+      d2   <= d1;
+      clr2 <= clr1;
+      if (v2) acc[wa] <= d2 ^ (sum_q[r] & {P{~clr2}});
     end
   end
 
@@ -194,7 +180,7 @@ module nr_encoder
   logic is_p22, is_rest;                 // one clock for the address registers
   logic [2:0] w_q;
   logic [1:0] wb_d;
-  assign sra = w;
+  assign sra = w[2:0];
   logic [3:0]   p22_v, rest_v;
   logic [2:0]   pw [4];
   logic [P-1:0] p22m [8];
@@ -208,7 +194,7 @@ module nr_encoder
   always_ff @(posedge clk_i) begin
     is_p22  <= st == S_P22;
     is_rest <= st == S_REST;
-    w_q     <= w;
+    w_q     <= w[2:0];
     wb_d    <= wb;
     p22_v   <= {p22_v[2:0], is_p22};
     rest_v  <= {rest_v[2:0], is_rest};

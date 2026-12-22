@@ -6,6 +6,7 @@ if {$route eq ""} { set route Explore }
 set_param general.maxThreads 4
 
 open_checkpoint $out/synth.dcp
+read_xdc [glob [file dirname [file normalize [info script]]]/../constraints/impl/*.xdc]
 opt_design -directive Explore
 place_design -directive $place
 phys_opt_design -directive AggressiveExplore

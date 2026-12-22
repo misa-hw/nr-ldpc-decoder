@@ -21,7 +21,7 @@ synth_ip [get_ips clk_wiz_core]
 
 read_xdc [lsort [glob $root/constraints/*.xdc]]
 synth_design -top ldpc_top -part $part -verilog_define LANES=$lanes \
-  -directive PerformanceOptimized -resource_sharing off -keep_equivalent_registers \
+  -directive PerformanceOptimized -resource_sharing off -keep_equivalent_registers -control_set_opt_threshold 16 \
   -shreg_min_size 5 -flatten_hierarchy rebuilt
 write_checkpoint -force $out/synth.dcp
 report_utilization -file $out/synth_utilization.rpt

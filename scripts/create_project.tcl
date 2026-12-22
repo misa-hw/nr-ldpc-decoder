@@ -11,7 +11,8 @@ set_property default_lib work [current_project]
 add_files -norecurse [lsort [glob $root/rtl/*/*.sv]]
 set_property top ldpc_top [get_filesets sources_1]
 set_property verilog_define LANES=$lanes [get_filesets sources_1]
-add_files -fileset constrs_1 -norecurse [lsort [glob $root/constraints/*.xdc]]
+add_files -fileset constrs_1 -norecurse [lsort [glob $root/constraints/*.xdc $root/constraints/impl/*.xdc]]
+set_property used_in_synthesis false [get_files $root/constraints/impl/*.xdc]
 
 file mkdir $proj_dir/ip
 source $root/scripts/clock_ip.tcl
