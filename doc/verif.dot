@@ -1,7 +1,7 @@
 digraph nr_ldpc_verif {
   graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.3, ranksep=0.6,
          splines=spline, bgcolor="white", pad=0.3, newrank=true, labelloc=t, labeljust=l,
-         label=<<b>How the decoder is checked</b>  ·  three independent paths, all bit for bit>];
+         label=<<b>How the decoder is checked</b>  ·  all comparisons bit for bit>];
   node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10,
          fillcolor="#FFFFFF", color="#57606A", penwidth=1.1, margin="0.12,0.06"];
   edge  [fontname="DejaVu Sans", fontsize=8, color="#57606A", arrowsize=0.6, fontcolor="#57606A"];
@@ -15,7 +15,8 @@ digraph nr_ldpc_verif {
   subgraph cluster_sim {
     label="simulation"; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
     uvm  [label="UVM in xsim: ldpc_decoder\nown Gaussian noise, gaps, resets,\niteration counts, early stop"];
-    veri [label="Verilator: bench_core\nwhole on-chip system\nthousands of frames"];
+    top  [label="UVM in xsim: ldpc_top\nthrough the serial port, vendor models\nof ADC, clock buffers, synchronisers,\nchip too hot, sensor dead"];
+    veri [label="Verilator: bench_core\nwhole on-chip system, every counter\nand the signature, thousands of frames"];
   }
   subgraph cluster_hw {
     label="board"; style="rounded,filled"; fillcolor="#FBEFFF"; color="#C297FF"; fontcolor="#8250DF";
@@ -25,6 +26,7 @@ digraph nr_ldpc_verif {
   ref -> fast [dir=both, label="make test-model\nevery bit"];
   fast -> twin;
   ref -> uvm [label="DPI, every\noutput word"];
-  twin -> veri [label="counters and signature"];
+  twin -> top;
+  twin -> veri;
   twin -> chip [label="ldpc.py verify\ncounters and signature"];
 }
