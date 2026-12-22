@@ -10,6 +10,10 @@ BOLD, DIM, CYAN, GREEN, AMBER, OFF = (
     ("\033[1m", "\033[2m", "\033[36m", "\033[32m", "\033[33m", "\033[0m") if sys.stdout.isatty() else ("",) * 6)
 TTY = sys.stdout.isatty()
 
+# Published decoders for the same code (N = 10368, K = 8448), Gb/s coded x iterations.
+# Sources and conditions are in results/comparison.txt
+PUBLISHED = (("Virtex-7, 2020", 31.7), ("UltraScale+, 2020", 49.1), ("28 nm ASIC, 2023", 97.7))
+
 
 def cpu_name():
     try:
@@ -41,15 +45,21 @@ def race(b, m, iters, seconds):
     s, hw = measure(False)
     e, hw_early = measure(True)
     cores = os.cpu_count() or 1
-    print(f"  {DIM}measuring {cpu_name()}, {cores} threads with AVX2 ...{OFF}", end="\r", flush=True)
+    print(f"  {DIM}CPU: {cpu_name()}, {cores} threads with AVX2{OFF}", flush=True)
     sw = m.cpu_speed(iters, cores, seconds)
     top = max(hw, hw_early, sw)
     rows = (("FPGA", hw, CYAN), ("FPGA, early stop", hw_early, CYAN), (f"CPU, {cores} cores", sw, AMBER))
     for name, fps, colour in rows:
-        print(f"  {name:16s} {colour}{bar(fps, top):46s}{OFF} {fps * N_MOTHER / 1e9:7.3f} Gb/s coded "
+        print(f"  {name:18s} {colour}{bar(fps, top):46s}{OFF} {fps * N_MOTHER / 1e9:7.3f} Gb/s coded "
               f"{fps * K / 1e9:7.3f} Gb/s data {fps:11,.0f} frames/s")
     print(f"  {GREEN}{hw / sw:.0f} times faster{OFF} at {f / 1e6:.0f} MHz, counted by the chip's own cycle counter "
           f"({s['frames']:,} frames in {s['cycles']:,} clocks).\n  Early stop: {e['iters'] / e['frames']:.1f} iterations on average")
+    ours = hw * N_MOTHER * iters / 1e9
+    print(f"\n  {DIM}Against published 5G decoders on the same code, Gb/s x iterations{OFF}")
+    full = max(ours, *(v for _, v in PUBLISHED))
+    for name, v, colour in (("this board", ours, CYAN), *((n, v, AMBER) for n, v in PUBLISHED)):
+        print(f"  {name:18s} {colour}{bar(v, full):46s}{OFF} {v:6.1f}")
+    print(f"  {DIM}The published ones switch between code sizes at run time, this one is built for one size.{OFF}")
     return hw, sw
 
 
