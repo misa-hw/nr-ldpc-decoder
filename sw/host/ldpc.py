@@ -28,14 +28,15 @@ def speed(b, m, a):
     print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal)")
     for it in a.iters or [10]:
         b.cool_down(60)
-        s = b.run(m.table(a.ebn0), it, 1, a.frames)
+        s = b.run(m.table(a.ebn0), it, 1, a.frames, a.early)
         if s["paused"]:
             print(f"    paused for {s['paused'] / f:.2f} s to stay below the temperature limit, not counted below")
         fps = s["frames"] * f / s["cycles"]
         t, v = b.sensors()
-        print(f"{it:3d} iterations: {s['frames']} frames in {s['cycles']} clocks = {s['cycles'] / s['frames']:.2f} "
+        mean = s["iters"] / s["frames"]
+        print(f"{it:3d} iterations{f' at most, {mean:.2f} on average' if a.early else ''}: {s['frames']} frames in {s['cycles']} clocks = {s['cycles'] / s['frames']:.2f} "
               f"per frame, {fps * K / 1e9:.3f} Gb/s information, {fps * N_MOTHER / 1e9:.3f} Gb/s coded, "
-              f"{fps * N_MOTHER * it / 1e9:.1f} Gb/s x iterations, FER {s['frame_err'] / s['frames']:.1e}, "
+              f"{fps * N_MOTHER * mean / 1e9:.1f} Gb/s x iterations, FER {s['frame_err'] / s['frames']:.1e}, "
               f"{t:.0f} C, {v:.3f} V")
 
 
@@ -43,21 +44,21 @@ def verify(b, m, a):
     """Every job runs on the board and in the software model with the same seed."""
     snr = [2.0, 3.6, 3.8, 3.9, 4.0, 4.1]
     n = max(1, a.frames // a.chunk)
-    jobs = [(1000 + a.seed + i, snr[i % len(snr)], [10, 10, 8, 10, 15, 10][i % 6]) for i in range(n)]
+    jobs = [(1000 + a.seed + i, snr[i % len(snr)], [10, 10, 8, 10, 15, 10][i % 6], i % 4 == 3) for i in range(n)]
     hw, hot = [], 0
-    for seed, e, it in jobs:
-        hw.append(b.run(m.table(e), it, seed, a.chunk))
+    for seed, e, it, early in jobs:
+        hw.append(b.run(m.table(e), it, seed, a.chunk, early))
         hot = max(hot, b.sensors()[0])
     bad = frames = fe = 0
     with ThreadPoolExecutor(a.threads) as ex:
-        sw = ex.map(lambda j: m.run(b.lanes, j[0], j[2], m.table(j[1]), a.chunk), jobs)
-        for (seed, e, it), h, s in zip(jobs, hw, sw):
+        sw = ex.map(lambda j: m.run(b.lanes, j[0], j[2], m.table(j[1]), a.chunk, j[3]), jobs)
+        for (seed, e, it, early), h, s in zip(jobs, hw, sw):
             ok = all(h[k] == s[k] for k in s) and h["frames"] == a.chunk
             bad += not ok
             frames += h["frames"]
             fe += h["frame_err"]
             if not ok or a.verbose:
-                print(f"{'ok  ' if ok else 'DIFF'} seed {seed} {e} dB {it} iterations: board {h} model {s}")
+                print(f"{'ok  ' if ok else 'DIFF'} seed {seed} {e} dB {it} iterations{' early stop' if early else ''}: board {h} model {s}")
     print(f"{'PASS' if not bad else 'FAIL'}: {frames} frames, {frames * K:.3e} decoded bits, {fe} of the frames "
           f"undecodable, {bad} of {n} runs differ, up to {hot:.0f} C")
     return bad
@@ -65,7 +66,7 @@ def verify(b, m, a):
 
 def soak(b, m, a):
     f = b.clock_hz
-    b.start(m.table(a.ebn0), (a.iters or [10])[0], a.seed, 0)
+    b.start(m.table(a.ebn0), (a.iters or [10])[0], a.seed, 0, a.early)
     t0 = time.time()
     try:
         while time.time() - t0 < a.seconds:
@@ -84,6 +85,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("cmd", choices=["demo", "info", "speed", "verify", "soak"])
     p.add_argument("--port")
+    p.add_argument("--early", action="store_true", help="stop a frame when all its checks are even")
     p.add_argument("--ebn0", type=float, default=4.2)
     p.add_argument("--iters", type=int, nargs="*")
     p.add_argument("--frames", type=int, default=1_000_000)

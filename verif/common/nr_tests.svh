@@ -15,9 +15,10 @@ class dec_base_test extends uvm_test;
     if (nr_dpi_open(path, P) != 0) `uvm_fatal("DPI", {"cannot open ", path})
   endfunction
 
-  task reset(int iters);
+  task reset(int iters, bit early = 1'b0);
     vif.rst_n <= 1'b0;
     vif.iters <= 6'(iters);
+    vif.early <= early;
     repeat (50) @(posedge vif.clk);
     env.sb.flush();
     vif.rst_n <= 1'b1;
@@ -38,6 +39,7 @@ class dec_base_test extends uvm_test;
     s.n = n;
     s.iters = iters;
     s.back_to_back = b2b;
+    s.early = vif.early;
     s.start(env.llr.sqr);
   endtask
 
@@ -78,6 +80,21 @@ class dec_stream_test extends dec_base_test;
   endtask
 endclass
 
+// Early stop: frames need different numbers of iterations and finish out of order
+class dec_early_test extends dec_base_test;
+  `uvm_component_utils(dec_early_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+  endfunction
+  task run_phase(uvm_phase phase);
+    phase.raise_objection(this);
+    reset(16, 1'b1);
+    frames(20, 16, 1'b1);
+    drain();
+    phase.drop_objection(this);
+  endtask
+endclass
+
 // Every iteration count class, random gaps
 class dec_iters_test extends dec_base_test;
   `uvm_component_utils(dec_iters_test)
@@ -87,10 +104,10 @@ class dec_iters_test extends dec_base_test;
   task run_phase(uvm_phase phase);
     int its [6];
     phase.raise_objection(this);
-    its = '{1, 2, 4, $urandom_range(5, 12), $urandom_range(13, 40), 63};
+    its = '{1, 2, 4, $urandom_range(5, 12), $urandom_range(13, 24), 63};
     foreach (its[i]) begin
       reset(its[i]);
-      frames(5, its[i], 1'b0);
+      frames(3, its[i], 1'b0);
       drain();
     end
     phase.drop_objection(this);

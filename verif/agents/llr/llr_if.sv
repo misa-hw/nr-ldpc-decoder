@@ -5,4 +5,5 @@ interface llr_if (input logic clk);
   logic            ready;
   logic [P*MB-1:0] data;
   logic [5:0]      iters;
+  logic            early;
 endinterface

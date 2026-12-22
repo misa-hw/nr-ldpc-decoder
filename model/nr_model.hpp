@@ -40,8 +40,8 @@ struct Quant {
   int thr[3] = {1, 2, 4};         // magnitude levels
   int mag[4][4] = {{0, 1, 3, 6}, {0, 1, 2, 4}, {0, 1, 2, 5}, {1, 2, 3, 6}};
   int late = 4;                   // the last `late` iterations use stronger messages
-  int phase(int it, int iters) const {
-    if (it == iters - 1) return 3;
+  int phase(int it, int iters, bool last = false) const {
+    if (last || it == iters - 1) return 3;
     if (it == 0) return 0;
     return it >= iters - late ? 2 : 1;
   }
@@ -52,18 +52,28 @@ class RefDecoder {
   RefDecoder(const Graph &g, const Quant &q) : g_(g), q_(q) {}
 
   // ch: N channel values, columns 0 and 1 are punctured and must be 0.
-  // hard: K decided bits after `iters` iterations.
-  void decode(const int8_t *ch, int iters, uint8_t *hard) {
+  // hard: K decided bits after `iters` iterations. With early stop, an iteration is
+  // the last one if no information bit changed sign in the four rows before the
+  // last row of the previous iteration. Returns the number of iterations used.
+  int decode(const int8_t *ch, int iters, bool stop, uint8_t *hard) {
     for (int i = 0; i < N; i++) l_[i] = ch[i];
     for (int r = 0; r < ROWS; r++) r_[r].assign(g_[r].size() * Z, 0);
-    for (int it = 0; it < iters; it++) {
-      ph_ = q_.phase(it, iters);
+    int it = 0;
+    bool changed = true, tail = true;    // tail: from the previous iteration's last row
+    for (bool last = false; !last; it++) {
+      last = it == iters - 1 || (stop && it > 1 && !changed);
+      ph_ = q_.phase(it, iters, last);
+      flip_ = tail;
       rows_1_and_4();
       row(0);
       row(2);
+      changed = flip_;
+      flip_ = false;
       row(3);
+      tail = flip_;
     }
     for (int i = 0; i < K; i++) hard[i] = l_[i] < 0;
+    return it;
   }
 
  private:
@@ -90,6 +100,12 @@ class RefDecoder {
       m[a] = sgn ? -q_.mag[ph_][lo] : q_.mag[ph_][lo];
     }
   }
+  void update(int col, int i, int v) {
+    int &l = l_[col * Z + i];
+    v = sat(v);
+    if (col < KB && (v < 0) != (l < 0)) flip_ = true;
+    l = v;
+  }
   void row(int r) {
     int q[20], m[20];
     const auto &e = g_[r];
@@ -97,7 +113,7 @@ class RefDecoder {
       check(r, i, l_, q, m);
       for (size_t a = 0; a < e.size(); a++) {
         r_[r][a * Z + i] = m[a];
-        l_[e[a].col * Z + (i + e[a].shift) % Z] = sat(q[a] + m[a]);
+        update(e[a].col, (i + e[a].shift) % Z, q[a] + m[a]);
       }
     }
   }
@@ -112,7 +128,7 @@ class RefDecoder {
       for (int a = 0; a < 3; a++) {
         int x = (i + g_[4][a].shift) % Z, c = g_[4][a].col;
         if (c == 0) delta[x] = m[a] - r_[4][a * Z + i];
-        if (c == 1) l_[c * Z + x] = sat(q[a] + m[a]);
+        if (c == 1) update(c, x, q[a] + m[a]);
         // the parity column has degree 1: its input never changes
         r_[4][a * Z + i] = c == 26 ? 0 : m[a];
       }
@@ -123,7 +139,7 @@ class RefDecoder {
       for (size_t a = 0; a < e.size(); a++) {
         int x = (i + e[a].shift) % Z;
         r_[1][a * Z + i] = m[a];
-        l_[e[a].col * Z + x] = sat(q[a] + m[a] + (e[a].col == 0 ? delta[x] : 0));
+        update(e[a].col, x, q[a] + m[a] + (e[a].col == 0 ? delta[x] : 0));
       }
     }
   }
@@ -131,6 +147,7 @@ class RefDecoder {
   Graph g_;
   Quant q_;
   int ph_ = 0;
+  bool flip_ = false;
   int l_[N];
   std::vector<int> r_[ROWS];
 };

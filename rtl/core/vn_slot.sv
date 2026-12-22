@@ -28,7 +28,8 @@ module vn_slot
   // hard decisions
   output logic                 h_we_o,
   output logic [6:0]           h_waddr_o,
-  output logic [P-1:0]         h_wd_o
+  output logic [P-1:0]         h_wd_o,
+  output logic                 flip_o       // a lane changed its decision, 3 clocks after h_wd_o
 );
 
   // Cycle numbers of the pipeline stages
@@ -250,5 +251,31 @@ module vn_slot
     h_waddr_o <= {ctl[C_WR-1].step == 2'd3, ctl[C_WR-1].obuf, ctl[C_WR-1].word};
   end
   always_comb for (int k = 0; k < P; k++) h_wd_o[k] = l_wd_o[k][LB-1];
+
+  // ---- early stop: compare decisions before and after ----
+  if (S < 17) begin : g_flip
+    logic [P-1:0]         was, now;
+    logic [(P+2)/3-1:0]   f1;
+    logic [(P+17)/18-1:0] f2;
+    always_comb for (int k = 0; k < P; k++) now[k] = la[k][LB-1];
+    delay #(.WIDTH(P), .N(C_WR - 3)) u_was (.clk_i, .d_i(now), .q_o(was));
+    always_ff @(posedge clk_i) begin
+      for (int g = 0; g < (P + 2) / 3; g++) begin
+        automatic logic o;
+        o = 1'b0;
+        for (int i = 0; i < 3; i++) if (3*g+i < P) o |= was[(3*g+i) % P] ^ h_wd_o[(3*g+i) % P];
+        f1[g] <= o && l_we_o;
+      end
+      for (int g = 0; g < (P + 17) / 18; g++) begin
+        automatic logic o;
+        o = 1'b0;
+        for (int i = 0; i < 6; i++) if (6*g+i < (P + 2) / 3) o |= f1[(6*g+i) % ((P + 2) / 3)];
+        f2[g] <= o;
+      end
+      flip_o <= |f2;
+    end
+  end else begin : g_no_flip
+    assign flip_o = 1'b0;
+  end
 
 endmodule

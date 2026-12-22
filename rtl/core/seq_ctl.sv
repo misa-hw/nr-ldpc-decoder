@@ -7,9 +7,12 @@ module seq_ctl
   input  logic       clk_i,
   input  logic       rst_n_i,
   input  logic [5:0] iters_i,
+  input  logic       stop_i,        // finish early once decisions are stable
+  input  logic [FRAMES-1:0] stable_i, // no decision changed in the frame's last four rows
   input  logic       avail_i,       // a complete frame is waiting in the channel buffer
   output logic       take_o,        // it is assigned to a frame position
-  output ctl_t       ctl_o
+  output ctl_t       ctl_o,
+  output logic       iter_o         // one pulse per finished iteration
 );
 
   localparam int FW = $clog2(FRAMES);
@@ -52,13 +55,14 @@ module seq_ctl
   always_ff @(posedge clk_i) begin
     end_q  <= end_it;
     fr_q   <= fr;
+    iter_o <= end_it && busy[fr];
     end_q2 <= end_q;
     fr_q2  <= fr_q;
     take_o <= 1'b0;
     last_it   <= iters_i - 1'b1;
     late_it   <= (iters_i > 6'd4) ? iters_i - 6'd4 : '0;
     nxt_busy  <= busy[fr_q];
-    nxt_last  <= !busy[fr_q] || it[fr_q] == last_it;
+    nxt_last  <= !busy[fr_q] || it[fr_q] == last_it || (stop_i && stable_i[fr_q] && it[fr_q] > 6'd1);
     nxt_first <= it[fr_q] == '0;
     nxt_late  <= it[fr_q] >= late_it;
     if (!rst_n_i) begin
@@ -104,6 +108,7 @@ module seq_ctl
     ctl_o.step  <= step;
     ctl_o.fw    <= fw;
     ctl_o.word  <= word;
+    ctl_o.fr    <= 3'(fr);
     ctl_o.ibuf  <= ibuf[fr];
     ctl_o.obuf  <= obuf[fr];
   end

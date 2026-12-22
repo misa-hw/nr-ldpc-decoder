@@ -10,6 +10,7 @@ module hard_out
   input  logic [6:0]   waddr_i [20],
   input  logic [P-1:0] wd_i    [20],
   input  logic         frame_i,        // a frame has been written completely
+  input  logic [2:0]   buf_i,          // to this buffer
   output logic         free_o,         // its buffer can be used again
   output logic         valid_o,
   output logic [P-1:0] data_o
@@ -27,7 +28,7 @@ module hard_out
   localparam word_t NEXT_W = next_words();
   localparam lane_t ROT    = lanes();
 
-  logic [3:0] pend;
+  logic [NBUF-1:0] pend;               // frames may finish out of order
   logic       run, fin;
   logic [2:0] rbuf;
   logic [4:0] col;
@@ -47,9 +48,10 @@ module hard_out
     if (!rst_n_i) begin
       pend <= '0; run <= 1'b0; rbuf <= '0; col <= '0; n <= '0; w <= '0;
     end else begin
-      pend <= pend + 4'(frame_i) - 4'(fin);
+      if (fin) pend[rbuf] <= 1'b0;
+      if (frame_i) pend[buf_i] <= 1'b1;
       if (!run) begin
-        run <= pend != '0;
+        run <= pend[rbuf];
         col <= '0;
         n   <= '0;
         w   <= 3'(HARD_SHIFT[0] / P);

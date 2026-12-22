@@ -21,6 +21,7 @@ package nr_pkg;
     logic [1:0] phase;   // message strength table
     logic [1:0] step;
     logic [4:0] fw;      // frame * W + word
+    logic [2:0] fr;      // frame position
     logic [2:0] word;
     logic [2:0] ibuf;    // channel buffer read
     logic [2:0] obuf;    // output buffer written

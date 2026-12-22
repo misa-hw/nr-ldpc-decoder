@@ -6,6 +6,7 @@ class llr_item extends uvm_sequence_item;
   rand int          gap_pct;       // idle clocks between words
   rand int          pause;         // idle clocks before the frame
   int               iters = 10;
+  bit               early;          // early stop
 
   bit [255:0]       llr [];
   bit [63:0]        expected [];
@@ -29,7 +30,7 @@ class llr_item extends uvm_sequence_item;
   endfunction
 
   function void compute();
-    errors = nr_dpi_frame(seed, ebn0_x100, iters);
+    errors = nr_dpi_frame(seed, ebn0_x100, iters, int'(early));
     if (errors < 0) `uvm_fatal("DPI", "reference encoder failed")
     llr      = new [25 * W];
     expected = new [22 * W];

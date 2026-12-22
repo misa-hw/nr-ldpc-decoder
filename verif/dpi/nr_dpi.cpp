@@ -24,7 +24,7 @@ int nr_dpi_open(const char *path, int p) {
 }
 
 // One random frame at the given Eb/N0; returns the number of undecoded bits
-int nr_dpi_frame(int seed, int ebn0_x100, int iters) {
+int nr_dpi_frame(int seed, int ebn0_x100, int iters, int stop) {
   std::mt19937_64 r(seed);
   std::normal_distribution<double> gauss;
   Quant q;
@@ -36,7 +36,7 @@ int nr_dpi_frame(int seed, int ebn0_x100, int iters) {
     int v = i < 2 * Z ? 0 : int(std::floor(((cw[i] ? -1 : 1) + sigma * gauss(r)) * q.gain));
     ch[i] = std::max(-q.clip, std::min(q.clip - 1, v));
   }
-  ref->decode(ch.data(), iters, hard.data());
+  ref->decode(ch.data(), iters, stop, hard.data());
   errors = 0;
   for (int i = 0; i < K; i++) errors += hard[i] != info[i];
   return errors;

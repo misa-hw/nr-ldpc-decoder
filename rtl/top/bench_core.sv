@@ -25,13 +25,14 @@ module bench_core
   logic [31:0] wd;
   logic [5:0]  iters;
   logic [31:0] seed, target;
+  logic        early, iter_p;
   logic        start, stop, run, active, paused, hold;
   logic [4:0]  boot;
   logic [3:0]  quiet;
   logic        booting, seed_load, core_rst_n, go;
   logic        src_start, src_q, all_done, all_sent, drained;
   logic [31:0] n_src, n_done, fe;
-  logic [47:0] cycles, waits, raw_err, be;
+  logic [47:0] cycles, waits, raw_err, be, n_iter;
   logic [63:0] sig;
 
   // ---- registers ----
@@ -44,11 +45,12 @@ module bench_core
     if (!rst_n_i) begin
       wr     <= 1'b0;
       iters  <= 6'd10;
+      early  <= 1'b0;
       seed   <= 32'd1;
       target <= '0;
     end else if (wr) begin
       case (wa)
-        8'h03: iters  <= wd[5:0];
+        8'h03: {early, iters} <= {wd[8], wd[5:0]};
         8'h04: seed   <= wd;
         8'h05: target <= wd;
         default: ;
@@ -117,7 +119,7 @@ module bench_core
   );
 
   ldpc_decoder u_dec (
-    .clk_i(clk_dp_i), .rst_n_i(dp_rst_n), .iters_i(iters),
+    .clk_i(clk_dp_i), .rst_n_i(dp_rst_n), .iters_i(iters), .stop_i(early), .iter_o(iter_p),
     .valid_i(ch_v && dp_rst_n), .ready_o(dec_rdy), .data_i(ch_d), .valid_o(out_v), .data_o(out_d)
   );
 
@@ -133,6 +135,7 @@ module bench_core
 
   split_cnt #(.WIDTH(32)) u_src  (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(src_start), .inc_i(1'b1), .q_o(n_src));
   split_cnt #(.WIDTH(32)) u_done (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(fr), .inc_i(1'b1), .q_o(n_done));
+  split_cnt u_iter (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(iter_p), .inc_i(1'b1), .q_o(n_iter));
   split_cnt #(.IW(7)) u_raw (.clk_i(clk_dp_i), .clear_i(seed_load), .en_i(raw_v), .inc_i(raw_n), .q_o(raw_err));
 
   // ---- clock measurement ----
@@ -148,21 +151,21 @@ module bench_core
 
   // ---- read back, all counters sampled in the same clock ----
   logic        snap;
-  logic [47:0] snap_cyc, snap_wait, snap_raw, snap_be;
+  logic [47:0] snap_cyc, snap_it, snap_wait, snap_raw, snap_be;
   logic [31:0] snap_fr, snap_fe;
   logic [63:0] snap_sig;
   always_ff @(posedge clk_i) begin
     snap <= wr && wa == 8'h06;
     if (snap) begin
       snap_fr <= n_done; snap_fe <= fe; snap_be <= be; snap_raw <= raw_err;
-      snap_cyc <= cycles; snap_wait <= waits; snap_sig <= sig;
+      snap_cyc <= cycles; snap_wait <= waits; snap_it <= n_iter; snap_sig <= sig;
     end
     if (rd_i) a_q <= addr_i;
     unique case (a_q)
       8'h00:   rdata_o <= ID;
       8'h01:   rdata_o <= {8'd2, 8'(LB), 8'(FRAMES), 8'(P)};
       8'h02:   rdata_o <= {30'd0, paused, busy_o};
-      8'h03:   rdata_o <= 32'(iters);
+      8'h03:   rdata_o <= {23'd0, early, 2'd0, iters};
       8'h04:   rdata_o <= seed;
       8'h05:   rdata_o <= target;
       8'h10:   rdata_o <= snap_fr;
@@ -178,6 +181,8 @@ module bench_core
       8'h1a:   rdata_o <= clk_per_gate;
       8'h1b:   rdata_o <= snap_wait[31:0];
       8'h1c:   rdata_o <= 32'(snap_wait[47:32]);
+      8'h1d:   rdata_o <= snap_it[31:0];
+      8'h1e:   rdata_o <= 32'(snap_it[47:32]);
       default: rdata_o <= '0;
     endcase
   end

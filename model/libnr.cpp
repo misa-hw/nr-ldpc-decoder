@@ -19,19 +19,20 @@ void nr_table(double ebn0_db, uint32_t *tbl) {
   alias_table(p, tbl);
 }
 
-// Repeats a run of the board. out: frames, frame errors, bit errors, channel errors, signature
-void nr_run(int lanes, uint32_t seed, int iters, const uint32_t *tbl, uint64_t frames, uint64_t *out) {
+// Repeats a run of the board. out: frames, frame errors, bit errors, channel errors,
+// signature, iterations
+void nr_run(int lanes, uint32_t seed, int iters, int early, const uint32_t *tbl, uint64_t frames, uint64_t *out) {
   ChipModel m(graph, Quant(), lanes, seed, tbl);
   for (uint64_t f = 0; f < frames; f++) {
     m.generate();
-    m.decode(iters);
+    m.decode(iters, early);
   }
   auto &s = m.stats();
-  out[0] = s.frames; out[1] = s.frame_err; out[2] = s.bit_err; out[3] = s.raw_err; out[4] = s.sig;
+  out[0] = s.frames; out[1] = s.frame_err; out[2] = s.bit_err; out[3] = s.raw_err; out[4] = s.sig; out[5] = s.iters;
 }
 
 // Decoding speed of this computer in frames per second, data generation not counted.
-double nr_cpu_speed(int iters, int threads, double seconds) {
+double nr_cpu_speed(int iters, int early, int threads, double seconds) {
   uint32_t tbl[16];
   nr_table(4.2, tbl);
   std::atomic<uint64_t> total{0};
@@ -49,7 +50,7 @@ double nr_cpu_speed(int iters, int threads, double seconds) {
       while (!stop) {
         auto &p = pool[n++ % pool.size()];
         for (int c = 0; c < COLS; c++) std::memcpy(m.decoder().channel(c), &p[c * Z], Z);
-        m.decoder().decode(iters);
+        m.decoder().decode(iters, early);
       }
       total += n;
     });

@@ -20,8 +20,10 @@ int main() {
       for (int f = 0; f < 6; f++) {
         m.generate();
         enc += !parity_ok(g, m.codeword());
-        m.decode(its[n]);
-        ref->decode(m.channel(), its[n], h.data());
+        const bool stop = f % 2;
+        const uint64_t before = m.stats().iters;
+        m.decode(its[n], stop);
+        bad += ref->decode(m.channel(), its[n], stop, h.data()) != int(m.stats().iters - before);
         for (int i = 0; i < K; i++) bad += h[i] != m.decoder().bit(i / Z, i % Z);
         frames++;
       }

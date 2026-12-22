@@ -10,7 +10,7 @@ module tb_dec;
   bits_if bits (.clk);
 
   ldpc_decoder dut (
-    .clk_i(clk), .rst_n_i(llr.rst_n), .iters_i(llr.iters),
+    .clk_i(clk), .rst_n_i(llr.rst_n), .iters_i(llr.iters), .stop_i(llr.early), .iter_o(),
     .valid_i(llr.valid), .ready_o(llr.ready), .data_i(llr.data),
     .valid_o(bits.valid), .data_o(bits.data)
   );
@@ -30,6 +30,7 @@ module tb_dec;
     llr.rst_n = 1'b0;
     llr.valid = 1'b0;
     llr.iters = 6'd10;
+    llr.early = 1'b0;
     uvm_config_db#(virtual llr_if)::set(null, "*", "vif", llr);
     uvm_config_db#(virtual bits_if)::set(null, "*bits*", "vif", bits);
     run_test();

@@ -20,20 +20,27 @@ class FastDecoder {
   // Channel values are written here, column by column, then decode().
   int8_t *channel(int col) { return l_[col]; }
 
-  void decode(int iters) {
+  int decode(int iters, bool stop = false) {
     for (int c = 0; c < COLS; c++) std::memcpy(l_[c] + Z, l_[c], Z);
     std::memset(r_, 0, sizeof(r_));
-    for (int it = 0; it < iters; it++) {
+    int it = 0;
+    bool changed = true;
+    flip_ = _mm256_set1_epi8(-1);
+    for (bool last = false; !last; it++) {
+      last = it == iters - 1 || (stop && it > 1 && !changed);
       alignas(16) int8_t mg[16] = {};
-      for (int k = 0; k < 4; k++) mg[k] = q_.mag[q_.phase(it, iters)][k];
+      for (int k = 0; k < 4; k++) mg[k] = q_.mag[q_.phase(it, iters, last)][k];
       mag_ = _mm256_broadcastsi128_si256(_mm_load_si128((const __m128i *)mg));
       std::memcpy(old0_, l_[0], 2 * Z);
       row<4>();
       row<1>();
       row<0>();
       row<2>();
+      changed = _mm256_movemask_epi8(flip_);
+      flip_ = _mm256_setzero_si256();
       row<3>();
     }
+    return it;
   }
   bool bit(int col, int i) const { return l_[col][i] < 0; }
   const int8_t *app(int col) const { return l_[col]; }
@@ -47,11 +54,12 @@ class FastDecoder {
     constexpr int d = R == 4 ? 3 : 19;
     const V z = _mm256_setzero_si256(), one = _mm256_set1_epi8(1), m15 = _mm256_set1_epi8(15);
     for (int w = 0; w < Z; w += 32) {
-      V q[d], lv[d], m1 = _mm256_set1_epi8(3), m2 = m1, s = z;
+      V q[d], lv[d], old[d], m1 = _mm256_set1_epi8(3), m2 = m1, s = z;
 #pragma GCC unroll 19
       for (int a = 0; a < d; a++) {
         const int8_t *src = R == 1 && a == 0 ? old0_ : l_[e_[R][a].col];
-        V x = _mm256_sub_epi8(ld(src + e_[R][a].shift + w), ld(r_[R][a] + w));
+        old[a] = ld(src + e_[R][a].shift + w);
+        V x = _mm256_sub_epi8(old[a], ld(r_[R][a] + w));
         V mag = _mm256_min_epu8(_mm256_xor_si256(x, _mm256_cmpgt_epi8(z, x)), m15);
         V l = _mm256_shuffle_epi8(level_, mag);
         q[a] = x;
@@ -70,6 +78,7 @@ class FastDecoder {
         if (R == 1 && a == 0) y = _mm256_add_epi8(y, ld(delta_ + e_[1][0].shift + w));
         if (!(R == 4 && a != 1)) y = _mm256_max_epi8(lo_, _mm256_min_epi8(hi_, y));
         st(out_[a] + w, y);
+        if (e_[R][a].col < KB && !(R == 4 && a == 0)) flip_ = _mm256_or_si256(flip_, _mm256_xor_si256(old[a], y));
         if (!(R == 4 && a == 2)) st(r_[R][a] + w, m);
       }
     }
@@ -86,7 +95,7 @@ class FastDecoder {
   Quant q_;
   int deg_[ROWS];
   Edge e_[ROWS][19];
-  V level_, mag_, hi_, lo_;
+  V level_, mag_, hi_, lo_, flip_;
   alignas(32) int8_t l_[COLS][2 * Z];
   alignas(32) int8_t r_[ROWS][19][Z];
   alignas(32) int8_t old0_[2 * Z], delta_[2 * Z], out_[19][Z];

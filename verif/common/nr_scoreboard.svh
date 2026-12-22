@@ -10,11 +10,13 @@ class nr_scoreboard extends uvm_scoreboard;
   llr_item q [$];
   int      word, frames, undecodable, words;
   int      snr, iters, gap;
+  bit      early;
 
   covergroup cg;
     cp_snr:   coverpoint snr {bins low = {[0:300]}; bins fall = {[350:410]}; bins high = {[420:600]};}
     cp_iters: coverpoint iters {bins one = {1}; bins few = {[2:4]}; bins mid = {[5:12]}; bins many = {[13:63]};}
     cp_gap:   coverpoint gap {bins none = {0}; bins some = {[1:20]}; bins slow = {[50:90]};}
+    cp_early: coverpoint early;
     cp_fail:  coverpoint (undecodable > 0);
   endgroup
 
@@ -31,6 +33,7 @@ class nr_scoreboard extends uvm_scoreboard;
     c.errors    = t.errors;
     c.ebn0_x100 = t.ebn0_x100;
     c.iters     = t.iters;
+    c.early     = t.early;
     c.gap_pct   = t.gap_pct;
     q.push_back(c);
   endfunction
@@ -48,7 +51,7 @@ class nr_scoreboard extends uvm_scoreboard;
       word = 0;
       frames++;
       undecodable += f.errors > 0;
-      snr = f.ebn0_x100; iters = f.iters; gap = f.gap_pct;
+      snr = f.ebn0_x100; iters = f.iters; early = f.early; gap = f.gap_pct;
       cg.sample();
     end
   endfunction

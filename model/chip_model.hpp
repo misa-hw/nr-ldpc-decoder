@@ -60,7 +60,7 @@ inline void alias_table(const double p[16], uint32_t tbl[16]) {
 class ChipModel {
  public:
   struct Stats {
-    uint64_t frames = 0, frame_err = 0, bit_err = 0, raw_err = 0, sig = 0;
+    uint64_t frames = 0, frame_err = 0, bit_err = 0, raw_err = 0, sig = 0, iters = 0;
   };
 
   ChipModel(const Graph &g, const Quant &q, int lanes, uint32_t seed, const uint32_t tbl[16])
@@ -110,9 +110,9 @@ class ChipModel {
       }
   }
 
-  void decode(int iters) {
+  void decode(int iters, bool stop = false) {
     for (int c = 0; c < COLS; c++) std::memcpy(dec_->channel(c), ch_ + c * Z, Z);
-    dec_->decode(iters);
+    st_.iters += dec_->decode(iters, stop);
     int e = 0;
     for (int c = 0; c < KB; c++) {
       const int8_t *l = dec_->app(c);

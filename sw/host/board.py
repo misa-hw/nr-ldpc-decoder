@@ -55,11 +55,11 @@ class Board:
             time.sleep(0.5)
         return self.sensors()[0]
 
-    def start(self, table, iters=10, seed=1, frames=0):
+    def start(self, table, iters=10, seed=1, frames=0, early=False):
         self.stop()
         for i, v in enumerate(table):
             self.wr(0x40 + i, v)
-        self.wr(3, iters)
+        self.wr(3, iters | early << 8)
         self.wr(4, seed)
         self.wr(5, frames)
         self.wr(2, 1)
@@ -75,10 +75,10 @@ class Board:
     def stats(self):
         self.wr(6, 0)
         return dict(frames=self.rd(0x10), frame_err=self.rd(0x11), bit_err=self.rd64(0x12),
-                    raw_err=self.rd64(0x14), cycles=self.rd64(0x16), paused=self.rd64(0x1B), sig=self.rd64(0x18))
+                    raw_err=self.rd64(0x14), cycles=self.rd64(0x16), paused=self.rd64(0x1B), iters=self.rd64(0x1D), sig=self.rd64(0x18))
 
-    def run(self, table, iters, seed, frames, timeout=600):
-        self.start(table, iters, seed, frames)
+    def run(self, table, iters, seed, frames, early=False, timeout=3600):
+        self.start(table, iters, seed, frames, early)
         t = time.time()
         while self.busy():
             if time.time() - t > timeout:
@@ -91,9 +91,9 @@ class Model:
     def __init__(self):
         lib = self.lib = ctypes.CDLL(str(ROOT / "build/libnr.so"))
         lib.nr_cpu_speed.restype = ctypes.c_double
-        lib.nr_cpu_speed.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_double]
+        lib.nr_cpu_speed.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_double]
         lib.nr_table.argtypes = [ctypes.c_double, ctypes.c_void_p]
-        lib.nr_run.argtypes = [ctypes.c_int, ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p,
+        lib.nr_run.argtypes = [ctypes.c_int, ctypes.c_uint32, ctypes.c_int, ctypes.c_int, ctypes.c_void_p,
                                ctypes.c_uint64, ctypes.c_void_p]
         if lib.nr_init(str(ROOT / "model/bg1_z384.txt").encode()):
             raise RuntimeError("cannot read the base graph")
@@ -103,10 +103,10 @@ class Model:
         self.lib.nr_table(ebn0, t)
         return list(t)
 
-    def run(self, lanes, seed, iters, table, frames):
-        o = (ctypes.c_uint64 * 5)()
-        self.lib.nr_run(lanes, seed, iters, (ctypes.c_uint32 * 16)(*table), frames, o)
-        return dict(frames=o[0], frame_err=o[1], bit_err=o[2], raw_err=o[3], sig=o[4])
+    def run(self, lanes, seed, iters, table, frames, early=False):
+        o = (ctypes.c_uint64 * 6)()
+        self.lib.nr_run(lanes, seed, iters, early, (ctypes.c_uint32 * 16)(*table), frames, o)
+        return dict(frames=o[0], frame_err=o[1], bit_err=o[2], raw_err=o[3], sig=o[4], iters=o[5])
 
-    def cpu_speed(self, iters, threads, seconds):
-        return self.lib.nr_cpu_speed(iters, threads, seconds)
+    def cpu_speed(self, iters, threads, seconds, early=False):
+        return self.lib.nr_cpu_speed(iters, early, threads, seconds)
