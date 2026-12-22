@@ -51,7 +51,7 @@ module vn_slot
 
   // ---- read ----
   logic [P-1:0][LB-1:0] la;
-  logic [P-1:0][MB-1:0] nold;
+  logic [P-1:0][MB-1:0] nq, nold;
   logic                 nclr;
   logic                 nwe;
   logic [6:0]           nra, nwa;
@@ -68,12 +68,13 @@ module vn_slot
   );
 
   always_ff @(posedge clk_i) begin
-    nra  <= {ctl0.step, ctl0.fw};
-    nclr <= ctl[1].first && !CH_FIRST[S][ctl[1].step];
+    nra  <= {ctl_i.step, ctl_i.fw};        // one clock early, for the extra register
+    nclr <= ctl0.first && !CH_FIRST[S][ctl0.step];
+    nold <= nq;
   end
 
   msg_mem u_msg (
-    .clk_i, .raddr_i(nra), .clr_i(nclr), .rd_o(nold),
+    .clk_i, .raddr_i(nra), .clr_i(nclr), .rd_o(nq),
     .we_i(nwe), .waddr_i(nwa), .wd_i(nwd)
   );
 

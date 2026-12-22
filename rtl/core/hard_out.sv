@@ -35,7 +35,7 @@ module hard_out
   logic [3:0] n;
   logic [2:0] w;
 
-  localparam int LAT = 5;
+  localparam int LAT = 7;
   logic [6:0]     ra;
   logic [LAT-1:0] v, h;
   logic [4:0]     slot_q [LAT];
@@ -88,26 +88,31 @@ module hard_out
   for (genvar s = 0; s < 20; s++) begin : g_mem
     if (HARD[s][3]) begin : g_used
       (* ram_style = "block" *) logic [P-1:0] mem [128];
-      logic [P-1:0] ql;
+      logic [P-1:0] q1, q2;
       always_ff @(posedge clk_i) begin
         if (we_i[s]) mem[waddr_i[s]] <= wd_i[s];
-        if (v[0]) ql   <= mem[ra];
-        if (v[1]) q[s] <= ql;
+        if (v[0]) q1   <= mem[ra];
+        if (v[1]) q2   <= q1;
+        if (v[2]) q[s] <= q2;
       end
     end else begin : g_none
       assign q[s] = '0;
     end
   end
 
-  logic [P-1:0] m1 [5];
-  logic [P-1:0] m2;
+  // 20:1 in three steps, the slots are spread over the whole chip
+  logic [P-1:0] m1 [5], m2, m2x, m3;
+  logic         top;
   always_ff @(posedge clk_i) begin
-    for (int g = 0; g < 5; g++) m1[g] <= q[4*g + int'(slot_q[2][1:0])];
-    m2 <= m1[slot_q[3][4:2]];
+    for (int g = 0; g < 5; g++) m1[g] <= q[4*g + int'(slot_q[3][1:0])];
+    m2  <= m1[{1'b0, slot_q[4][3:2]}];
+    m2x <= m1[4];
+    top <= slot_q[4][4];
+    m3  <= top ? m2x : m2;
   end
 
   aligner u_align (
-    .clk_i, .valid_i(v[LAT-1]), .head_i(h[LAT-1]), .rot_i(rot_q[LAT-1]), .data_i(m2),
+    .clk_i, .valid_i(v[LAT-1]), .head_i(h[LAT-1]), .rot_i(rot_q[LAT-1]), .data_i(m3),
     .valid_o, .data_o
   );
 

@@ -4,7 +4,7 @@ module ldpc_decoder
   import nr_pkg::*;
   import sched_pkg::*;
 #(
-  parameter int CI = 2,
+  parameter int CI = 3,
   parameter int CB = 2
 ) (
   input  logic            clk_i,
@@ -138,7 +138,7 @@ module ldpc_decoder
   // ---- channel values in, hard decisions out ----
   ch_buf u_ch (
     .clk_i, .rst_n_i, .valid_i, .data_i, .frame_o(ch_frame),
-    .rctl_i(ctl[C_CHK-1]), .bus_o(ch_bus), .ctl0_i(ctl[0]), .par_o(par)
+    .rctl_i(ctl[C_CHK-2]), .bus_o(ch_bus), .ctl0_i(ctl[0]), .par_o(par)
   );
 
   hard_out u_out (

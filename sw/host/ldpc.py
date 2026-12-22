@@ -6,6 +6,7 @@
   ldpc.py speed  [--iters N]        throughput from the hardware cycle counter
   ldpc.py verify [--frames N]       bit-exact comparison with the software model
   ldpc.py soak   [--seconds N]      long run at one operating point
+  ldpc.py curve  [--errors N]       error rate against noise, written to results/fer_board.csv
 """
 import argparse
 import os
@@ -13,7 +14,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from board import K, N_MOTHER, Board, Model
+from board import K, N_MOTHER, ROOT, Board, Model
 from demo import demo  # noqa: F401
 
 
@@ -81,10 +82,32 @@ def soak(b, m, a):
         b.stop()
 
 
+def curve(b, m, a):
+    out = ROOT / "results/fer_board.csv"
+    out.parent.mkdir(exist_ok=True)
+    rows = ["ebn0_db,iterations,frames,frame_errors,bit_errors,fer,ber,mean_iterations"]
+    for e in a.points:
+        b.start(m.table(e), a.iters[0] if a.iters else 10, a.seed, 0, a.early)
+        t0 = time.time()
+        while True:
+            time.sleep(0.25)
+            s = b.stats()
+            if s["frame_err"] >= a.errors or time.time() - t0 > a.seconds:
+                break
+        b.stop()
+        n = s["frames"]
+        rows.append(f"{e},{a.iters[0] if a.iters else 10},{n},{s['frame_err']},{s['bit_err']},"
+                    f"{s['frame_err'] / n:.3e},{s['bit_err'] / n / K:.3e},{s['iters'] / n:.2f}")
+        print(rows[-1], f"  {b.sensors()[0]:.0f} C", flush=True)
+    out.write_text("\n".join(rows) + "\n")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("cmd", choices=["demo", "info", "speed", "verify", "soak"])
+    p.add_argument("cmd", choices=["demo", "info", "speed", "verify", "soak", "curve"])
     p.add_argument("--port")
+    p.add_argument("--errors", type=int, default=100)
+    p.add_argument("--points", type=float, nargs="*", default=[3.2, 3.4, 3.6, 3.7, 3.8, 3.9, 4.0, 4.1, 4.2, 4.4, 4.6, 5.0])
     p.add_argument("--early", action="store_true", help="stop a frame when all its checks are even")
     p.add_argument("--ebn0", type=float, default=4.2)
     p.add_argument("--iters", type=int, nargs="*")

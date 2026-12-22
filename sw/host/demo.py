@@ -30,20 +30,26 @@ def title(n, text):
 def race(b, m, iters, seconds):
     title(1, f"The same decoder on the FPGA and on this computer, {iters} iterations")
     f = b.clock_hz
-    b.start(m.table(4.2), iters, 1, 0)
-    time.sleep(seconds)
-    s = b.stats()
-    b.stop()
-    hw = s["frames"] * f / s["cycles"]
+
+    def measure(early):
+        b.start(m.table(4.2), iters, 1, 0, early)
+        time.sleep(seconds / 2)
+        s = b.stats()
+        b.stop()
+        return s, s["frames"] * f / s["cycles"]
+
+    s, hw = measure(False)
+    e, hw_early = measure(True)
     cores = os.cpu_count() or 1
     print(f"  {DIM}measuring {cpu_name()}, {cores} threads with AVX2 ...{OFF}", end="\r", flush=True)
     sw = m.cpu_speed(iters, cores, seconds)
-    top = max(hw, sw)
-    for name, fps, colour in (("FPGA", hw, CYAN), ("CPU", sw, AMBER)):
-        print(f"  {name:4s} {colour}{bar(fps, top):46s}{OFF} {fps * N_MOTHER / 1e9:7.3f} Gb/s coded "
+    top = max(hw, hw_early, sw)
+    rows = (("FPGA", hw, CYAN), ("FPGA, early stop", hw_early, CYAN), (f"CPU, {cores} cores", sw, AMBER))
+    for name, fps, colour in rows:
+        print(f"  {name:16s} {colour}{bar(fps, top):46s}{OFF} {fps * N_MOTHER / 1e9:7.3f} Gb/s coded "
               f"{fps * K / 1e9:7.3f} Gb/s data {fps:11,.0f} frames/s")
     print(f"  {GREEN}{hw / sw:.0f} times faster{OFF} at {f / 1e6:.0f} MHz, counted by the chip's own cycle counter "
-          f"({s['frames']:,} frames in {s['cycles']:,} clocks)")
+          f"({s['frames']:,} frames in {s['cycles']:,} clocks).\n  Early stop: {e['iters'] / e['frames']:.1f} iterations on average")
     return hw, sw
 
 
@@ -70,15 +76,17 @@ def curve(b, m, iters, points, seconds, sw_fps):
                 break
         b.stop()
         total += n
+    t, _ = b.sensors()
+    print(f"  chip now at {t:.0f} C; above 80 C it pauses by itself, the speed figures leave pauses out")
     print(f"  {total * K / 8e9:,.1f} GB of data decoded in {len(points) * seconds:.0f} s, longer blue bars are better")
 
 
 def check(b, m, iters, frames):
     title(3, f"Is it right? {frames:,} frames again in the software model, same seed")
-    for e in (3.8, 4.0):
+    for e, early in ((3.8, False), (4.0, True)):
         t = m.table(e)
-        hw = b.run(t, iters, 77, frames)
-        sw = m.run(b.lanes, 77, iters, t, frames)
+        hw = b.run(t, iters, 77, frames, early)
+        sw = m.run(b.lanes, 77, iters, t, frames, early)
         same = all(hw[k] == sw[k] for k in sw)
         print(f"  {e:.1f} dB  board signature {hw['sig']:016x}  model {sw['sig']:016x}  "
               f"{hw['bit_err']}/{sw['bit_err']} bit errors  {GREEN if same else AMBER}{'IDENTICAL' if same else 'DIFFERENT'}{OFF}")
@@ -90,6 +98,9 @@ def check(b, m, iters, frames):
 def demo(b, m, a):
     iters = (a.iters or [10])[0]
     t, v = b.sensors()
+    if t > 60:
+        print(f"{DIM}the chip has no heat sink and is at {t:.0f} C, waiting for 60 C ...{OFF}")
+        t = b.cool_down(60)
     print(f"{BOLD}5G NR LDPC decoder on an Artix-7 100T{OFF}  base graph 1, Z = 384, {K} data bits per frame, rate 0.88")
     print(f"{b.lanes} x 5 check rows per clock, {b.frames_in_flight} frames interleaved, "
           f"{b.clock_hz / 1e6:.2f} MHz, chip {t:.0f} C, {v:.2f} V")

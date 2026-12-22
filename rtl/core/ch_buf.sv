@@ -13,7 +13,7 @@ module ch_buf
   output logic            frame_o,          // a complete frame was written
   // slot side
   input  ctl_t            rctl_i,
-  output logic [P*MB-1:0] bus_o [6],        // 3 clocks after rctl_i
+  output logic [P*MB-1:0] bus_o [6],        // 4 clocks after rctl_i
   // row 4
   input  ctl_t            ctl0_i,
   output code_t           par_o [P]         // 5 clocks after ctl0_i
@@ -44,7 +44,7 @@ module ch_buf
 
   logic [6:0]      we_q;
   logic [7:0]      wa_q, ra_q;
-  logic            re_q, re_q2;
+  logic            re_q, re_q2, re_q3;
   logic [P*MB-1:0] d_q;
 
   always_ff @(posedge clk_i) begin
@@ -54,15 +54,22 @@ module ch_buf
     ra_q  <= {rctl_i.step, rctl_i.ibuf, rctl_i.word};
     re_q  <= rctl_i.load;               // read only when needed, saves power
     re_q2 <= re_q;
+    re_q3 <= re_q2;
   end
 
   for (genvar b = 0; b < 6; b++) begin : g_bus
     (* ram_style = "block" *) logic [P*MB-1:0] mem [256];
-    logic [P*MB-1:0] q;
+    logic [P*MB-1:0] q, q2, d;
+    logic [7:0]      wa;
+    logic            we;
     always_ff @(posedge clk_i) begin
-      if (we_q[b]) mem[wa_q] <= d_q;
-      if (re_q)  q        <= mem[ra_q];
-      if (re_q2) bus_o[b] <= q;
+      we <= we_q[b];                       // own copies next to the memory
+      wa <= wa_q;
+      if (we_q[b]) d <= d_q;
+      if (we) mem[wa] <= d;
+      if (re_q)  q  <= mem[ra_q];
+      if (re_q2) q2 <= q;
+      if (re_q3) bus_o[b] <= q2;
     end
   end
 
