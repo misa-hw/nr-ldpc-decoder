@@ -12,7 +12,7 @@ Graph graph;
 std::unique_ptr<RefDecoder> ref;
 std::vector<int8_t> ch(N);
 std::vector<uint8_t> info(K), cw(N), hard(K);
-int lanes, errors;
+int lanes, errors, used;
 }
 
 extern "C" {
@@ -36,11 +36,14 @@ int nr_dpi_frame(int seed, int ebn0_x100, int iters, int stop) {
     int v = i < 2 * Z ? 0 : int(std::floor(((cw[i] ? -1 : 1) + sigma * gauss(r)) * q.gain));
     ch[i] = std::max(-q.clip, std::min(q.clip - 1, v));
   }
-  ref->decode(ch.data(), iters, stop, hard.data());
+  used = ref->decode(ch.data(), iters, stop, hard.data());
   errors = 0;
   for (int i = 0; i < K; i++) errors += hard[i] != info[i];
   return errors;
 }
+
+// Iterations the reference decoder spent on the last frame
+int nr_dpi_iters() { return used; }
 
 // Input word: `lanes` values of column col, in the check order of its first row
 void nr_dpi_llr(int col, int word, svBitVecVal *out) {

@@ -32,6 +32,8 @@ class dec_base_test extends uvm_test;
       guard++;
     end
     repeat (50) @(posedge vif.clk);
+    if (vif.iter_cnt != env.sb.exp_iters)
+      `uvm_error("ITER", $sformatf("%0d iterations, the reference needed %0d", vif.iter_cnt, env.sb.exp_iters))
   endtask
 
   task frames(int n, int iters, bit b2b);

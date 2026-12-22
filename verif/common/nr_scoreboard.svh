@@ -11,12 +11,14 @@ class nr_scoreboard extends uvm_scoreboard;
   int      word, frames, undecodable, words;
   int      snr, iters, gap;
   bit      early;
+  int      used, exp_iters;         // of one frame, of all since reset
 
   covergroup cg;
-    cp_snr:   coverpoint snr {bins low = {[0:300]}; bins fall = {[350:410]}; bins high = {[420:600]};}
+    cp_snr:   coverpoint snr {bins low = {[0:300]}; bins fall = {[350:410]}; bins high = {[420:600]}; bins clean = {[800:1200]};}
     cp_iters: coverpoint iters {bins one = {1}; bins few = {[2:4]}; bins mid = {[5:12]}; bins many = {[13:63]};}
     cp_gap:   coverpoint gap {bins none = {0}; bins some = {[1:20]}; bins slow = {[50:90]};}
     cp_early: coverpoint early;
+    cp_used:  coverpoint used iff (early) {bins least = {3}; bins some = {[4:9]}; bins more = {[10:63]};}
     cp_fail:  coverpoint (undecodable > 0);
   endgroup
 
@@ -35,6 +37,8 @@ class nr_scoreboard extends uvm_scoreboard;
     c.iters     = t.iters;
     c.early     = t.early;
     c.gap_pct   = t.gap_pct;
+    c.used      = t.used;
+    exp_iters  += t.used;
     q.push_back(c);
   endfunction
 
@@ -51,7 +55,7 @@ class nr_scoreboard extends uvm_scoreboard;
       word = 0;
       frames++;
       undecodable += f.errors > 0;
-      snr = f.ebn0_x100; iters = f.iters; early = f.early; gap = f.gap_pct;
+      snr = f.ebn0_x100; iters = f.iters; early = f.early; gap = f.gap_pct; used = f.used;
       cg.sample();
     end
   endfunction
@@ -59,6 +63,7 @@ class nr_scoreboard extends uvm_scoreboard;
   function void flush();
     q.delete();
     word = 0;
+    exp_iters = 0;
   endfunction
 
   function void check_phase(uvm_phase phase);
@@ -67,7 +72,7 @@ class nr_scoreboard extends uvm_scoreboard;
   endfunction
 
   function void report_phase(uvm_phase phase);
-    `uvm_info("SB", $sformatf("%0d frames, %0d words compared, %0d frames undecodable, coverage %.0f%%",
-              frames, words, undecodable, cg.get_inst_coverage()), UVM_NONE)
+    `uvm_info("SB", $sformatf("%0d frames, %0d words compared, %0d frames undecodable, %0d iterations since reset, coverage %.0f%%",
+              frames, words, undecodable, exp_iters, cg.get_inst_coverage()), UVM_NONE)
   endfunction
 endclass

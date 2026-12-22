@@ -10,7 +10,7 @@ module tb_dec;
   bits_if bits (.clk);
 
   ldpc_decoder dut (
-    .clk_i(clk), .rst_n_i(llr.rst_n), .iters_i(llr.iters), .stop_i(llr.early), .iter_o(),
+    .clk_i(clk), .rst_n_i(llr.rst_n), .iters_i(llr.iters), .stop_i(llr.early), .iter_o(llr.iter),
     .valid_i(llr.valid), .ready_o(llr.ready), .data_i(llr.data),
     .valid_o(bits.valid), .data_o(bits.data)
   );
