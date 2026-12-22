@@ -17,3 +17,38 @@ from 42 C, first pause to cool down after 1.6 s
    242 s  6.7288e+07 frames  frame errors 12673  bit errors 82567  BER 1.45e-07  9.849 Gb/s coded, running 29% of the time  78.3 C  1.009 V
    272 s  7.4466e+07 frames  frame errors 14027  bit errors 90156  BER 1.43e-07  9.848 Gb/s coded, running 29% of the time  76.9 C  1.000 V
    302 s  8.1621e+07 frames  frame errors 15427  bit errors 103460  BER 1.50e-07  9.847 Gb/s coded, running 28% of the time  78.3 C  1.006 V
+
+5G NR LDPC decoder on an Artix-7 100T  base graph 1, Z = 384, 8448 data bits per frame, rate 0.88
+48 check rows of 20 edges per clock, 4 frames interleaved, 312.50 MHz, chip 42 C, 1.01 V
+
+1. The same decoder on the FPGA and on this computer, 10 iterations
+  CPU: Intel(R) Core(TM) i5-8500T CPU @ 2.10GHz, 6 threads with AVX2
+  FPGA               █████████████████████████████████████           10.125 Gb/s coded   8.250 Gb/s data     976,561 frames/s
+  FPGA, early stop   ██████████████████████████████████████████████  12.673 Gb/s coded  10.326 Gb/s data   1,222,305 frames/s
+  CPU, 6 cores       ████                                             1.073 Gb/s coded   0.875 Gb/s data     103,534 frames/s
+  9 times faster at 312 MHz, counted by the chip's own cycle counter (981,344 frames in 314,030,456 clocks).
+  Early stop: 7.9 iterations on average
+
+  Against published 5G decoders on the same code, Gb/s x iterations
+  this board         ██████████████████████████████████████████████  101.2
+  Virtex-7, 2020     ██████████████                                   31.7
+  Altera, Agilex 7   ███████████████████████                          50.1
+  UltraScale+, 2020  ██████████████████████                           49.1
+  28 nm ASIC, 2023   ████████████████████████████████████████████     97.7
+  The published ones switch between code sizes at run time, this one is built for one size.
+
+2. Frame error rate while noise is turned down, live from the board
+    Eb/N0  channel BER  decoded BER       FER       frames  CPU would need
+   3.20dB     2.76e-02     5.69e-02   1.0e+00    1,273,086      12 s  
+   3.60dB     2.23e-02     1.14e-02   7.9e-01      815,368       8 s  
+   3.80dB     2.00e-02     8.01e-04   1.8e-01      733,741       7 s  ▪▪▪
+   3.90dB     1.88e-02     1.07e-04   3.9e-02      683,237       7 s  ▪▪▪▪▪▪
+   4.00dB     1.77e-02     1.13e-05   5.2e-03      661,872       6 s  ▪▪▪▪▪▪▪▪▪
+   4.10dB     1.67e-02     1.71e-06   6.0e-04      635,825       6 s  ▪▪▪▪▪▪▪▪▪▪▪▪▪
+   4.20dB     1.57e-02     2.76e-07   1.7e-04      625,069       6 s  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
+   4.30dB     1.48e-02     2.81e-08   1.2e-04      603,076       6 s  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
+  chip now at 80 C; above 80 C it pauses by itself, the speed figures leave pauses out
+  6.4 GB of data decoded in 12 s, longer blue bars are better
+
+3. Is it right? 20,000 frames again in the software model, same seed
+  3.8 dB  board signature bebd095acf1e604d  model bebd095acf1e604d  132122/132122 bit errors  IDENTICAL

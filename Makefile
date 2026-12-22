@@ -90,7 +90,7 @@ release: | build
 	$(MAKE) -C build/release synth impl OUT=build/p48
 	$(VIVADO) cd build && $(BATCH) -log repair.log -source ../scripts/repair.tcl -tclargs release/build/p48
 	$(MAKE) retune OUT=build/release/build/p48 CORE_MHZ=312.5
-	cmp -i 200 build/release/build/p48/ldpc_top.bit bitstream/ldpc_top.bit && echo "same bitstream as in the repository"
+	cmp -i 210 build/release/build/p48/ldpc_top.bit bitstream/ldpc_top.bit && echo "same bitstream as in the repository, apart from the time stamp"
 
 bit: synth
 	$(MAKE) impl
