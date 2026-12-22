@@ -25,14 +25,17 @@ module ldpc_decoder
   localparam int C_WR  = C_CHK + 6;
   localparam int C_END = C_WR + 3;
 
+  ctl_t ctl_s;             // one clock ahead of cycle 0, copied by every slot
   ctl_t ctl [C_END+1];
   logic take, ch_frame, rel, done, free;
   logic avail;             // a frame is waiting and there is room for its result
 
-  seq_ctl u_seq (.clk_i, .rst_n_i, .iters_i, .avail_i(avail), .take_o(take), .ctl_o(ctl[0]));
+  seq_ctl u_seq (.clk_i, .rst_n_i, .iters_i, .avail_i(avail), .take_o(take), .ctl_o(ctl_s));
 
-  always_ff @(posedge clk_i)
+  always_ff @(posedge clk_i) begin
+    ctl[0] <= rst_n_i ? ctl_s : '0;
     for (int i = 1; i <= C_END; i++) ctl[i] <= rst_n_i ? ctl[i-1] : '0;
+  end
 
   // ---- buffer accounting ----
   logic [3:0] n_wait;      // complete frames in the channel buffer, not yet assigned
@@ -73,7 +76,7 @@ module ldpc_decoder
 
   for (genvar s = 0; s < 20; s++) begin : g_slot
     vn_slot #(.S(s), .CI(CI), .CB(CB)) u_slot (
-      .clk_i, .ctl_i(ctl[0]),
+      .clk_i, .ctl_i(ctl_s),
       .l_we_i(l_we[SRC[s]]), .l_waddr_i(l_wa[SRC[s]]), .l_wd_i(l_wd[SRC[s]]),
       .l_we_o(l_we[s]), .l_waddr_o(l_wa[s]), .l_wd_o(l_wd[s]),
       .code_o(code[s]), .code4_o(code4[s]),
@@ -112,7 +115,7 @@ module ldpc_decoder
   // ---- channel values in, hard decisions out ----
   ch_buf u_ch (
     .clk_i, .rst_n_i, .valid_i, .data_i, .frame_o(ch_frame),
-    .rctl_i(ctl[C_CHK-2]), .bus_o(ch_bus), .ctl0_i(ctl[0]), .par_o(par)
+    .rctl_i(ctl[C_CHK-1]), .bus_o(ch_bus), .ctl0_i(ctl[0]), .par_o(par)
   );
 
   hard_out u_out (

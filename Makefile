@@ -2,31 +2,84 @@ SHELL := /bin/bash
 PYTHON  ?= /usr/bin/python3
 XILINX  ?= $(HOME)/Xilinx/2026.1/Vivado
 VIVADO  := source $(XILINX)/settings64.sh &&
+BATCH   := vivado -mode batch -nojournal
 VERIBLE ?= $(HOME)/tools/verible/bin
-JOBS    ?= 2
 
 # Decoder size and clock
 LANES    ?= 48
 CORE_MHZ ?= 200
+OUT      ?= build
+PLACE    ?= Explore
+ROUTE    ?= Explore
 
-.PHONY: gen project bit prog gui lint clean
+# Simulation
+TB    ?= dec
+TEST  ?= dec_smoke_test
+SEED  ?= 1
+SEEDS ?= 1
+
+CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
+
+.PHONY: gen model test-model sim fast-sim regress synth impl bit project prog demo gui lint clean
 
 gen: rtl/core/sched_pkg.sv
 
 rtl/core/sched_pkg.sv: scripts/gen_schedule.py model/bg1_z384.txt
 	$(PYTHON) $< $@
 
+# Software model
+model: build/libnr.so
+
+build/libnr.so: model/libnr.cpp $(wildcard model/*.hpp) | build
+	$(CXX) $(CXXFLAGS) -shared -fPIC $< -o $@ -lpthread
+
+build/test_model: model/test_model.cpp $(wildcard model/*.hpp) | build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+test-model: build/test_model
+	./build/test_model
+
+# Simulation: UVM in xsim, and the whole chip against its software twin in Verilator
+sim:
+	LANES=$(LANES) $(PYTHON) scripts/sim.py run $(TB) $(TEST) --seed $(SEED)
+
+VBENCH := build/v$(LANES)/Vbench_core
+
+$(VBENCH): $(wildcard rtl/*/*.sv) $(wildcard model/*.hpp) verif/vtb_bench.cpp verif/rtl.f | build
+	mkdir -p build/v$(LANES)
+	verilator --cc --exe --build -j 2 -O3 -Wno-fatal -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND --top-module bench_core \
+	  -DLANES=$(LANES) -CFLAGS "-O2 -march=native -std=c++17 -I$(CURDIR)/model" --Mdir build/v$(LANES) \
+	  -f verif/rtl.f verif/vtb_bench.cpp > build/v$(LANES).log
+	touch $@
+
+fast-sim: $(VBENCH)
+	LANES=$(LANES) $(PYTHON) scripts/fast_sim.py
+
+regress: test-model fast-sim
+	LANES=$(LANES) $(PYTHON) scripts/sim.py regress --seeds $(SEEDS) --jobs 2
+
+# FPGA build
+synth: | build
+	$(VIVADO) cd build && $(BATCH) -log synth.log -source ../scripts/synth.tcl -tclargs $(LANES) $(CORE_MHZ) ../$(OUT)
+
+impl: | build
+	$(VIVADO) cd build && $(BATCH) -log impl.log -source ../scripts/impl.tcl -tclargs ../$(OUT) $(PLACE) $(ROUTE)
+
+bit: synth
+	$(MAKE) impl
+
 project: | build
-	$(VIVADO) cd build && vivado -mode batch -nojournal -log project.log -source ../scripts/create_project.tcl -tclargs $(LANES) $(CORE_MHZ)
-
-bit: project
-	$(VIVADO) cd build && vivado -mode batch -nojournal -log build.log -source ../scripts/build.tcl -tclargs $(JOBS)
-
-prog:
-	$(VIVADO) cd build && vivado -mode batch -nojournal -log program.log -source ../scripts/program.tcl
+	$(VIVADO) cd build && $(BATCH) -log project.log -source ../scripts/create_project.tcl -tclargs $(LANES) $(CORE_MHZ)
 
 gui:
 	$(VIVADO) vivado vivado/nr_ldpc.xpr &
+
+prog:
+	$(VIVADO) cd build && $(BATCH) -log program.log -source ../scripts/program.tcl
+
+# Load the board and show it working
+demo: build/libnr.so prog
+	$(PYTHON) sw/host/ldpc.py demo
 
 lint:
 	$(VERIBLE)/verible-verilog-lint --rules_config=.rules.verible_lint rtl/*/*.sv

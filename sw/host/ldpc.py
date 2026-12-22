@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """5G NR LDPC decoder on the Wukong board.
 
+  ldpc.py demo                      live demonstration, about 25 seconds
   ldpc.py info                      clock, size, temperature, core voltage
   ldpc.py speed  [--iters N]        throughput from the hardware cycle counter
   ldpc.py verify [--frames N]       bit-exact comparison with the software model
@@ -13,6 +14,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from board import K, N_MOTHER, Board, Model
+from demo import demo  # noqa: F401
 
 
 def info(b, _m, _a):
@@ -76,7 +78,7 @@ def soak(b, m, a):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("cmd", choices=["info", "speed", "verify", "soak"])
+    p.add_argument("cmd", choices=["demo", "info", "speed", "verify", "soak"])
     p.add_argument("--port")
     p.add_argument("--ebn0", type=float, default=4.2)
     p.add_argument("--iters", type=int, nargs="*")

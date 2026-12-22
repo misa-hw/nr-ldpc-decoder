@@ -76,7 +76,7 @@ module ch_buf
   always_comb
     for (int k = 0; k < P; k++) begin
       automatic code_t c;
-      c = to_code(6'({~d_q[MB*k+3], d_q[MB*k +: 3]}));
+      c = to_code(bias_sub('0, d_q[MB*k +: MB]));
       pd[3*k +: 3] = {c.sgn, therm2bin(c.ge)};
     end
 

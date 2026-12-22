@@ -41,10 +41,20 @@ module post_mem
     return 0;
   endfunction
 
-  logic [P-1:0][LB-1:0] mq;
-  logic [4:0]           base;
+  // Read address of a group for every step and pipeline position
+  typedef logic [127:0][AW-1:0] tab_t;
+  function automatic tab_t addr_table(int lane);
+    for (int i = 0; i < 128; i++) begin
+      automatic int st, fw, w;
+      st = i / 32;
+      fw = i % 32;
+      w  = fw % W + int'(DIST_M[st]) / P + int'(lane < (int'(DIST_M[st]) % P));
+      if (w >= W) w -= W;
+      addr_table[i] = AW'(32 * int'(RREG_M[st]) + ((fw < W * FRAMES) ? fw - fw % W + w : 0));
+    end
+  endfunction
 
-  assign base = ctl_i.fw - 5'(ctl_i.word);
+  logic [P-1:0][LB-1:0] mq;
 
   for (genvar g = 0; g < P; g++) begin : g_grp
     if (leader(g) == g) begin : g_lead
@@ -53,12 +63,9 @@ module post_mem
       logic [N*LB-1:0] wv, q;
       (* ram_style = "distributed" *) logic [N*LB-1:0] mem [1 << AW];
 
-      always_ff @(posedge clk_i) begin
-        automatic int v;
-        v = int'(ctl_i.word) + int'(DIST_M[ctl_i.step]) / P + int'(g < (int'(DIST_M[ctl_i.step]) % P));
-        if (v >= W) v -= W;
-        ra <= AW'({RREG_M[ctl_i.step], 5'(base + 5'(v))});
-      end
+      localparam tab_t TAB = addr_table(g);
+
+      always_ff @(posedge clk_i) ra <= TAB[{ctl_i.step, ctl_i.fw}];
       for (genvar n = 0; n < N; n++) begin : g_l
         localparam int K = member(g, n);
         assign wv[n*LB +: LB] = wd_i[K];

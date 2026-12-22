@@ -59,14 +59,20 @@ package nr_pkg;
     return {t[1], t[2] | (t[0] & ~t[1])};
   endfunction
 
-  // Code of value + 8, so that no carry is needed for the offset
-  function automatic code_t to_code(logic [LB:0] v8);
+  // Values travel with a fixed offset that keeps them positive, which removes all
+  // sign extension: value + 16 and message + 8 add up to a sum with offset 24.
+  localparam int QB = LB + 1;
+
+  function automatic logic [QB-1:0] bias_sub(logic [LB-1:0] l, logic [MB-1:0] n);
+    return QB'({~l[LB-1], l[LB-2:0]}) + QB'({~n[MB-1], n[MB-2:0]});
+  endfunction
+
+  function automatic code_t to_code(logic [QB-1:0] u);
     code_t c;
-    c.sgn   = v8[LB] | ~|v8[LB-1:3];
-    c.ge[0] = !(v8 == 6'd7 || v8 == 6'd8);
-    c.ge[1] = !(v8 >= 6'd6 && v8 <= 6'd9);
-    c.ge[2] = !(v8 >= 6'd4 && v8 <= 6'd11);
-    if (v8[LB]) c.ge = '1;
+    c.sgn   = u < 6'd24;
+    c.ge[0] = !(u == 6'd23 || u == 6'd24);
+    c.ge[1] = !(u >= 6'd22 && u <= 6'd25);
+    c.ge[2] = !(u >= 6'd20 && u <= 6'd27);
     return c;
   endfunction
 

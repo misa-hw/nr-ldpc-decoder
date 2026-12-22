@@ -87,7 +87,6 @@ module nr_encoder
 
   // Codeword memory: 22 information columns, 5 parity columns
   (* ram_style = "block" *) logic [P-1:0] imem [1024];
-  (* ram_style = "distributed" *) logic [P-1:0] pmem [5][32];
 
   logic         iv1;
   logic [4:0]   icol1;
@@ -110,7 +109,7 @@ module nr_encoder
     logic [8:0]   sh;
     logic         en;
     logic [5:0]   rot [3];
-    logic [2:0]   wd  [4];
+    logic [2:0]   wd  [4], wn;            // word, and the one after it for wrapped lanes
     logic [3:0]   v, f;
     logic [P-1:0] r2, r1, r0, rx, wrap;
 
@@ -125,6 +124,7 @@ module nr_encoder
       r2     <= id1;
       for (int i = 1; i < 3; i++) rot[i] <= rot[i-1];
       for (int i = 1; i < 4; i++) wd[i] <= wd[i-1];
+      wn <= v[2] ? ((wd[2] == 3'(W - 1)) ? 3'd0 : wd[2] + 1'b1) : 3'd0;
       for (int j = 0; j < P; j++) begin
         r1[j] <= r2[(j + P - 16 * int'(rot[0][5:4])) % P];
         r0[j] <= r1[(j + P - 4 * int'(rot[1][3:2])) % P];
@@ -136,7 +136,7 @@ module nr_encoder
       (* ram_style = "distributed" *) logic acc [8];
       logic [2:0] a;
       logic       old;
-      assign a   = v[3] ? ((wrap[j] ? ((wd[3] == 3'(W - 1)) ? 3'd0 : wd[3] + 1'b1) : wd[3])) : sra;
+      assign a   = v[3] ? (wrap[j] ? wn : wd[3]) : sra;
       assign old = acc[a];
       always_ff @(posedge clk_i) begin
         if (v[3]) acc[a] <= rx[j] ^ (old & ~f[3]);
@@ -177,16 +177,22 @@ module nr_encoder
     s2r  <= s2q;
     s4r  <= s4q;
     p22y <= p22x; p23y <= p23; p24y <= s1r ^ p23; s2y <= s2r; s4y <= s4r;
-    if (rest_v[3]) begin
-      pmem[0][{wb_q[3], pw[3]}] <= p22y;
-      pmem[1][{wb_q[3], pw[3]}] <= p23y;
-      pmem[2][{wb_q[3], pw[3]}] <= p24y;
-      pmem[3][{wb_q[3], pw[3]}] <= p24y ^ s2y;
-      pmem[4][{wb_q[3], pw[3]}] <= s4y;
-    end
     wb_q[0] <= wb;
     for (int i = 1; i < 4; i++) wb_q[i] <= wb_q[i-1];
   end
+
+  // Parity columns 22 to 26
+  logic [P-1:0] pd [5], pq [5];
+  logic [4:0]   pra;
+  assign pd = '{p22y, p23y, p24y, p24y ^ s2y, s4y};
+  for (genvar i = 0; i < 5; i++) begin : g_pmem
+    (* ram_style = "distributed" *) logic [P-1:0] mem [32];
+    always_ff @(posedge clk_i) begin
+      if (rest_v[3]) mem[{wb_q[3], pw[3]}] <= pd[i];
+      pq[i] <= mem[pra];
+    end
+  end
+
   // ---- stage 2: read out ----
   logic       run2;
   logic [4:0] c2;
@@ -226,8 +232,7 @@ module nr_encoder
   end
 
   logic [9:0]   ira;
-  logic [4:0]   pra;
-  logic [P-1:0] iq, iq2, pq [5], pq2, dm;
+  logic [P-1:0] iq, iq2, pq2, dm;
   logic [3:0]   v2, h2;
   logic [4:0]   cq [4];
   logic [5:0]   rq [4];
@@ -243,7 +248,6 @@ module nr_encoder
       rq[i] <= rq[i-1];
     end
     iq  <= imem[ira];
-    for (int i = 0; i < 5; i++) pq[i] <= pmem[i][pra];
     iq2 <= iq;
     pq2 <= pq[(cq[1] >= 5'd22) ? cq[1] - 5'd22 : 0];
     dm  <= (cq[2] >= 5'd22) ? pq2 : iq2;

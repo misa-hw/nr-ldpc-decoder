@@ -14,18 +14,8 @@ set_property verilog_define LANES=$lanes [get_filesets sources_1]
 add_files -fileset constrs_1 -norecurse [lsort [glob $root/constraints/*.xdc]]
 
 file mkdir $proj_dir/ip
-create_ip -name clk_wiz -vendor xilinx.com -library ip -module_name clk_wiz_core -dir $proj_dir/ip
-set_property -dict [list \
-  CONFIG.PRIM_IN_FREQ               50.000 \
-  CONFIG.CLK_OUT1_PORT              clk_core \
-  CONFIG.CLKOUT1_REQUESTED_OUT_FREQ $mhz \
-  CONFIG.CLKOUT2_USED               true \
-  CONFIG.CLK_OUT2_PORT              clk_host \
-  CONFIG.CLKOUT2_REQUESTED_OUT_FREQ 50.000 \
-  CONFIG.USE_LOCKED                 true \
-  CONFIG.RESET_TYPE                 ACTIVE_HIGH \
-] [get_ips clk_wiz_core]
-generate_target all [get_ips]
+source $root/scripts/clock_ip.tcl
+make_clock_ip $proj_dir/ip $mhz
 create_ip_run [get_ips]
 
 set_property strategy Flow_PerfOptimized_high [get_runs synth_1]

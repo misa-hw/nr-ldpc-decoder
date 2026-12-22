@@ -1,13 +1,13 @@
-// Six lanes of  sat(a - b)  in one DSP48E1. Each lane has an 8-bit field; the
-// offsets keep every field positive, so no borrow crosses into its neighbour.
-//   a = q + OFS, b = n + OFS, both unsigned, |q - n| < 64
+// Six lanes of  sat(a - b)  in one DSP48E1. Each lane has an 8-bit field. The
+// caller's offsets satisfy offset(a) = offset(b), and a constant 64 keeps every
+// field positive, so no borrow crosses into its neighbour.
 module sub_sat
   import nr_pkg::*;
 #(
-  parameter int BW = 4
+  parameter int BW = 5
 ) (
   input  logic              clk_i,
-  input  logic [5:0][6:0]   a_i,
+  input  logic [5:0][5:0]    a_i,
   input  logic [5:0][BW-1:0] b_i,
   output logic [5:0][LB-1:0] y_o     // 3 clocks later
 );
@@ -18,7 +18,7 @@ module sub_sat
 
   always_comb
     for (int i = 0; i < 6; i++) begin
-      c[8*i +: 8]  = 8'(signed'(a_i[i])) + 8'd64;
+      c[8*i +: 8]  = {2'b01, a_i[i]};
       ab[8*i +: 8] = 8'(b_i[i]);
     end
 
