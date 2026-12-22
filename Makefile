@@ -103,7 +103,10 @@ lint:
 	$(VERIBLE)/verible-verilog-lint --rules_config=.rules.verible_lint rtl/*/*.sv
 	verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND -Wno-UNUSEDPARAM --top-module bench_core -DLANES=$(LANES) -f verif/rtl.f
 
-doc: doc/arch.svg doc/verif.svg
+doc: doc/arch.svg doc/verif.svg results/fer.svg
+
+results/fer.svg: scripts/plot_fer.py results/fer_board.csv results/fer_reference.csv
+	$(PYTHON) $<
 
 doc/%.svg: doc/%.dot
 	dot -Tsvg $< -o $@

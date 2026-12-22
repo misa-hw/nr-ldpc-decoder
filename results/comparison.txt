@@ -1,0 +1,59 @@
+5G NR LDPC decoder, base graph 1, Z = 384, rows 0 to 4
+N = 10368 code bits (384 of the 27 columns x 384, two columns are never sent), K = 8448 data bits
+
+THROUGHPUT
+Coded throughput counts all 10368 bits of a codeword, as the papers do. Multiplied by the
+number of iterations it no longer depends on how many iterations a paper chose.
+
+design                          device                     clock   iter.  coded    coded x iter.  LUT      FF       BRAM36  DSP
+                                                           MHz            Gb/s     Gb/s
+Petrovic et al. 2020 [1]        Virtex-7 690T              261     10     3.17     31.7           100,929  85,431   136.5   not given
+Petrovic et al. 2020 [1]        Zynq UltraScale+ ZU28DR    404.8   10     4.92     49.1            96,625  87,751   136.5   not given
+2024 paper, other code [2]      Virtex-7 980T              304.5   6      8.25     49.5           382,786  32,898   none    none
+AMD SD-FEC hard block [3]       Zynq UltraScale+ RFSoC     667     8      2.66     21.2           not made of LUTs
+Ren et al. 2023, chip [4]       28 nm ASIC                 895     4      24.42    97.7           not an FPGA
+target set before the design    Artix-7 100T, slowest -1   309     10     10.0     100
+this design, first version      Artix-7 100T, slowest -1   200     10     6.48     64.8            49,307  79,052    96.5   160
+this design                     Artix-7 100T, slowest -1   300     10     9.72     97.2            51,957  105,058   96.5   160
+  the decoder alone                                                                                45,134  89,310    95     160
+
+The highest published number for a 5G decoder on an FPGA that we found is 49.5 Gb/s x iterations.
+This design reaches 97.2, twice as much, on a smaller chip of the slowest speed grade and with
+about half the LUTs of [1]. The target of 100 was missed by 3 %.
+
+FAIR COMPARISON
+- One code per bitstream here. [1], [3] and [4] switch between code sizes and rates while
+  running, which costs them logic and clock speed. This is the largest advantage of this design.
+- 3-bit messages here, 6 bits in [1]. The price is 0.18 dB at a frame error rate of 0.1 and
+  0.19 dB at 0.01 against 8-bit values with 6-bit messages, and an error floor that starts at
+  2e-4 (fer.svg). 5G runs near 0.1 and repeats failed frames, so the floor hardly matters there.
+- Virtex-7 and Artix-7 share the same 28 nm fabric, the Virtex-7 is the faster family.
+  UltraScale+ is two generations newer.
+- The numbers of [1] and [2] come from place and route reports, [3] from the data sheet, [4]
+  from layout. Those of this design are measured on the board.
+- [2] uses rate 2/3 and N = 13440, its number is as published.
+
+MEASURED ON THE BOARD (QMTech Wukong, xc7a100t-1, no heat sink)
+- Clock 300.000 MHz against the 50 MHz crystal, 320.00 clocks per frame at 10 iterations, from
+  the cycle counter on the chip between two snapshots at full speed.
+- 9.72 Gb/s coded, 7.92 Gb/s data. With early stop at 4.2 dB 7.9 iterations on average and
+  12.2 Gb/s coded, 9.9 Gb/s data.
+- That is the speed while running. Without a heat sink the chip reaches 80 C after about two
+  seconds and then pauses by itself: over four minutes it ran 31 % of the time, 2.9 Gb/s.
+- Core voltage under full load 0.96 V on average, single samples down to 0.93 V. The chip is
+  specified from 0.95 V on. All results stayed bit exact, but the board's supply is at its limit.
+
+CORRECTNESS
+- Every output bit of 400,000 frames (3.4e9 bits, 178,198 frames undecodable) has the same
+  signature on the board and in the software model.
+- Timing met: setup +0.001 ns, hold +0.012 ns. CDC report: only synchronised crossings.
+
+SOURCES
+[1] V. Petrovic, M. Markovic, D. El Mezeni, L. Saranovac, A. Radosevic, Flexible High Throughput
+    QC-LDPC Decoder with Perfect Pipeline Conflicts Resolution and Efficient Hardware Utilization, IEEE TCAS-I 2020, table II
+    http://tnt.etf.bg.ac.rs/~petrovicv/publications/journal/2020_TCASI%20-%20Petrovic%20et.%20al.%20-%20Flexible%20High%20Throughput%20QC-LDPC%20Decoder.pdf
+[2] Technologies 2024, 12(11), 215, table 3   https://doi.org/10.3390/technologies12110215
+[3] AMD PG256 throughput tables, 5g_graph1_kb22_l5_p384
+    https://download.amd.com/docnav/documents/ip_attachments/sd-fec-throughput-latency.html
+[4] Y. Ren, H. Harb, Y. Shen, A. Balatsoukas-Stimming, A. Burg, A Generalized Adjusted
+    Min-Sum Decoder for 5G LDPC Codes: Algorithm and Implementation, equation 15   https://arxiv.org/abs/2310.15801
