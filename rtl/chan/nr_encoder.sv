@@ -19,6 +19,28 @@ module nr_encoder
 
   localparam int EB = 4;               // codeword buffers
 
+  // Shifts split into words and lanes at compile time, 384/48 is not a power of two
+  typedef logic [31:0][2:0] word_t;
+  typedef logic [31:0][5:0] lane_t;
+  function automatic word_t col_words(int step);     // step 1: of the column that follows
+    for (int c = 0; c < 32; c++) begin
+      automatic int n;
+      n = (c + step > 26) ? 2 : c + step;
+      col_words[c] = 3'(int'(COL_SHIFT[n]) / P);
+    end
+  endfunction
+  function automatic lane_t col_lanes();
+    for (int c = 0; c < 32; c++) col_lanes[c] = (c < 27) ? 6'(int'(COL_SHIFT[c % 27]) % P) : '0;
+  endfunction
+  function automatic word_t enc_words(int r);
+    for (int c = 0; c < 32; c++) enc_words[c] = (c < 22) ? 3'(int'(ENC[r][c % 22]) / P) : '0;
+  endfunction
+  function automatic lane_t enc_lanes(int r);
+    for (int c = 0; c < 32; c++) enc_lanes[c] = (c < 22) ? 6'(int'(ENC[r][c % 22]) % P) : '0;
+  endfunction
+  localparam word_t NEXT_W = col_words(1);
+  localparam lane_t COL_R  = col_lanes();
+
   // ---- stage 1: information and row sums ----
   typedef enum logic [2:0] {S_IDLE, S_INFO, S_FLUSH, S_P22, S_GAP, S_REST} state_e;
   state_e     st;
@@ -106,7 +128,10 @@ module nr_encoder
   logic [2:0]   sra;
   logic [P-1:0] sum_q [5];
   for (genvar r = 0; r < 5; r++) begin : g_row
-    logic [8:0]   sh;
+    localparam word_t EW = enc_words(r);
+    localparam lane_t ER = enc_lanes(r);
+    logic [2:0]   shw;
+    logic [5:0]   shr;
     logic         en;
     logic [5:0]   rot [3];
     logic [2:0]   wd  [4], wn;            // word, and the one after it for wrapped lanes
@@ -115,10 +140,11 @@ module nr_encoder
 
     always_ff @(posedge clk_i) begin
       // rotate right by the shift = rotate left by its complement
-      sh     <= ENC[r][col];
+      shw    <= EW[col];
+      shr    <= ER[col];
       en     <= info_en && ENC[r][col] != 9'd511;
-      rot[0] <= 6'(int'(sh) % P);
-      wd[0]  <= 3'((int'(iw1) + int'(sh) / P) % W);
+      rot[0] <= shr;
+      wd[0]  <= (4'(iw1) + 4'(shw) >= 4'(W)) ? 3'(4'(iw1) + 4'(shw) - 4'(W)) : 3'(iw1 + shw);
       v      <= {v[2:0], en};
       f      <= {f[2:0], icol1 == 5'd0};
       r2     <= id1;
@@ -220,7 +246,7 @@ module nr_encoder
         if (n2 == 4'(W)) begin
           n2 <= '0;
           c2 <= c2 + 1'b1;
-          w2 <= 3'(COL_SHIFT[(c2 == 5'd26) ? 2 : c2 + 1] / P);
+          w2 <= NEXT_W[c2];
           if (c2 == 5'd26) begin
             run2  <= 1'b0;
             freed <= 1'b1;
@@ -242,7 +268,7 @@ module nr_encoder
     v2    <= {v2[2:0], run2};
     h2    <= {h2[2:0], n2 == '0};
     cq[0] <= c2;
-    rq[0] <= 6'(COL_SHIFT[c2] % P);
+    rq[0] <= COL_R[c2];
     for (int i = 1; i < 4; i++) begin
       cq[i] <= cq[i-1];
       rq[i] <= rq[i-1];

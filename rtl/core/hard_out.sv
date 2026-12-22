@@ -15,6 +15,18 @@ module hard_out
   output logic [P-1:0] data_o
 );
 
+  // Shifts split into words and lanes at compile time
+  typedef logic [31:0][2:0] word_t;
+  typedef logic [31:0][5:0] lane_t;
+  function automatic word_t next_words();
+    for (int c = 0; c < 32; c++) next_words[c] = 3'(int'(HARD_SHIFT[(c < 21) ? c + 1 : 0]) / P);
+  endfunction
+  function automatic lane_t lanes();
+    for (int c = 0; c < 32; c++) lanes[c] = (c < 22) ? 6'(int'(HARD_SHIFT[c % 22]) % P) : '0;
+  endfunction
+  localparam word_t NEXT_W = next_words();
+  localparam lane_t ROT    = lanes();
+
   logic [3:0] pend;
   logic       run, fin;
   logic [2:0] rbuf;
@@ -47,7 +59,7 @@ module hard_out
         if (n == 4'(W)) begin
           n   <= '0;
           col <= col + 1'b1;
-          w   <= 3'(HARD_SHIFT[(col == 5'd21) ? 0 : col + 1] / P);
+          w   <= NEXT_W[col];
         end
         if (fin) begin
           run    <= 1'b0;
@@ -63,7 +75,7 @@ module hard_out
     v         <= {v[LAT-2:0], run};
     h         <= {h[LAT-2:0], n == '0};
     slot_q[0] <= HARD_SLOT[col];
-    rot_q[0]  <= 6'(HARD_SHIFT[col] % P);
+    rot_q[0]  <= ROT[col];
     for (int i = 1; i < LAT; i++) begin
       slot_q[i] <= slot_q[i-1];
       rot_q[i]  <= rot_q[i-1];

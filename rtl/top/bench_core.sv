@@ -18,7 +18,7 @@ module bench_core
 
   logic [5:0]  iters;
   logic [31:0] seed, target;
-  logic        start, stop, run, active;
+  logic        start, stop, run, active, all_done, all_sent, src_q;
   logic [4:0]  boot;
   logic        seed_load, core_rst_n;
   logic [31:0] n_src, n_done;
@@ -65,12 +65,16 @@ module bench_core
           active     <= 1'b1;
         end
       end else begin
-        if (stop || (target != '0 && n_src == target)) run <= 1'b0;
-        if (!run && n_done == n_src && !src_start) active <= 1'b0;
+        if (stop || all_sent) run <= 1'b0;
+        if (!run && all_done && !src_start && !src_q) active <= 1'b0;
       end
     end
   end
   assign busy_o = active || boot != '0;
+  always_ff @(posedge clk_i) begin
+    all_done <= n_done == n_src;
+    src_q    <= src_start;
+  end
 
   // ---- datapath ----
   logic            src_start, enc_v, dec_rdy, ch_v, out_v, fr;
@@ -81,7 +85,9 @@ module bench_core
   logic [47:0]     be;
   logic [63:0]     sig;
 
-  assign go = run && !(target != '0 && n_src == target);
+  // Frames start far apart, so the comparison may take a clock
+  always_ff @(posedge clk_i) all_sent <= target != '0 && n_src == target && !seed_load;
+  assign go = run && !all_sent;
 
   nr_encoder u_enc (
     .clk_i, .rst_n_i(core_rst_n), .seed_load_i(seed_load), .seed_i(seed), .run_i(go),

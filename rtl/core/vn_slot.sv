@@ -97,8 +97,11 @@ module vn_slot
       else         code_o[k] <= cd;
     end
     // Slot 1 is hidden from row 1 while it works for row 4, its own value is not
-    if (S == 1) assign own[k] = {code4_o[k].sgn, code4_o[k].ge[1], low};
-    else        assign own[k] = {code_o[k].sgn, code_o[k].ge[1], low};
+    if (S == 1) begin : g_own
+      assign own[k] = {code4_o[k].sgn, code4_o[k].ge[1], low};
+    end else begin : g_own
+      assign own[k] = {code_o[k].sgn, code_o[k].ge[1], low};
+    end
   end
 
   // ---- row 4 path ----
