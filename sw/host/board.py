@@ -84,6 +84,16 @@ class Board:
         return dict(frames=self.rd(0x10), frame_err=self.rd(0x11), bit_err=self.rd64(0x12),
                     raw_err=self.rd64(0x14), cycles=self.rd64(0x16), paused=self.rd64(0x1B), iters=self.rd64(0x1D), sig=self.rd64(0x18))
 
+    def measure(self, table, iters, seconds, seed=1, early=False):
+        """Counters between two snapshots at full speed, after the clock has ramped up."""
+        self.start(table, iters, seed, 0, early)
+        time.sleep(0.02)
+        a = self.stats()
+        time.sleep(seconds)
+        b = self.stats()
+        self.stop()
+        return {k: b[k] - a[k] for k in b if k != "sig"}
+
     def run(self, table, iters, seed, frames, early=False, timeout=3600):
         self.start(table, iters, seed, frames, early)
         t = time.time()

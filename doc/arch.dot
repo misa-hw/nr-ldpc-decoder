@@ -16,9 +16,10 @@ digraph nr_ldpc {
     gate [label="100 ms gate\nmeasures the core clock"];
   }
   cdc [label="xpm_cdc_handshake", fillcolor="#FFF8C5"];
+  ramp [label="clk_ramp + BUFGCE\n1/8 to full clock rate in 0.8 ms\nno 8 A load step", color="#CF222E"];
 
   subgraph cluster_test {
-    label="on-chip test system, core clock"; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
+    label="on-chip test system, gated core clock"; style="rounded,filled"; fillcolor="#DDF4FF"; color="#54AEFF"; fontcolor="#0969DA";
     enc   [label="nr_encoder\nrandom bits, 5G parity\ncolumns pre-rotated"];
     noise [label="noise_gen\nxorshift128, alias method\nP quantised AWGN values"];
     chk   [label="err_check\nerrors, 64-bit signature\ncycle counter"];
@@ -47,7 +48,8 @@ digraph nr_ldpc {
   gate -> cdc [style=dashed];
   xadc -> host;
   xadc -> guard;
-  guard -> enc [style=dashed, label="pause, then gate the clock"];
+  guard -> ramp [style=dashed, label="slow down, freeze"];
+  ramp -> enc [style=dashed, label="gated clock", color="#CF222E", fontcolor="#CF222E"];
   enc -> noise -> ch;
   ch -> msg [label="6 buses"];
   ch -> cnu [label="column 26"];

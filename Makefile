@@ -24,7 +24,7 @@ SEEDS ?= 1
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
 
-.PHONY: gen model test-model reference sim fast-sim regress synth impl bit project prog unload demo gui lint doc clean
+.PHONY: gen model test-model reference sim fast-sim regress synth impl retune bit project prog unload demo gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -75,6 +75,10 @@ synth: | build
 
 impl: | build
 	$(VIVADO) cd build && $(BATCH) -log impl.log -source ../scripts/impl.tcl -tclargs ../$(OUT) $(PLACE) $(ROUTE)
+
+# Same placement and routing at another clock, checked again
+retune: | build
+	$(VIVADO) cd build && $(BATCH) -log retune.log -source ../scripts/retune.tcl -tclargs ../$(OUT) $(CORE_MHZ)
 
 bit: synth
 	$(MAKE) impl

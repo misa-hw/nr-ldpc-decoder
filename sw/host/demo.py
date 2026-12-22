@@ -36,10 +36,7 @@ def race(b, m, iters, seconds):
     f = b.clock_hz
 
     def measure(early):
-        b.start(m.table(4.2), iters, 1, 0, early)
-        time.sleep(seconds / 2)
-        s = b.stats()
-        b.stop()
+        s = b.measure(m.table(4.2), iters, seconds / 2, early=early)
         return s, s["frames"] * f / s["cycles"]
 
     s, hw = measure(False)

@@ -21,15 +21,16 @@ from demo import demo  # noqa: F401
 def info(b, _m, _a):
     t, v = b.sensors()
     print(f"lanes {b.lanes}, {b.frames_in_flight} frames interleaved, core clock {b.clock_hz / 1e6:.3f} MHz, "
-          f"die {t:.1f} C, VCCINT {v:.3f} V")
+          f"die {t:.1f} C, VCCINT {v:.3f} V, between %.3f and %.3f V since the last clear" % b.voltage_range())
 
 
 def speed(b, m, a):
     f = b.clock_hz
     print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal)")
     for it in a.iters or [10]:
-        b.cool_down(60)
-        s = b.run(m.table(a.ebn0), it, 1, a.frames, a.early)
+        b.cool_down(55)
+        b.voltage_range(clear=True)
+        s = b.measure(m.table(a.ebn0), it, min(a.seconds, 2), early=a.early)
         if s["paused"]:
             print(f"    paused for {s['paused'] / f:.2f} s to stay below the temperature limit, not counted below")
         fps = s["frames"] * f / s["cycles"]
@@ -38,7 +39,7 @@ def speed(b, m, a):
         print(f"{it:3d} iterations{f' at most, {mean:.2f} on average' if a.early else ''}: {s['frames']} frames in {s['cycles']} clocks = {s['cycles'] / s['frames']:.2f} "
               f"per frame, {fps * K / 1e9:.3f} Gb/s information, {fps * N_MOTHER / 1e9:.3f} Gb/s coded, "
               f"{fps * N_MOTHER * mean / 1e9:.1f} Gb/s x iterations, FER {s['frame_err'] / s['frames']:.1e}, "
-              f"{t:.0f} C, {v:.3f} V")
+              f"{t:.0f} C, %.3f to %.3f V" % b.voltage_range())
 
 
 def verify(b, m, a):
@@ -47,6 +48,7 @@ def verify(b, m, a):
     n = max(1, a.frames // a.chunk)
     jobs = [(1000 + a.seed + i, snr[i % len(snr)], [10, 10, 8, 10, 15, 10][i % 6], i % 4 == 3) for i in range(n)]
     hw, hot = [], 0
+    b.voltage_range(clear=True)
     for seed, e, it, early in jobs:
         hw.append(b.run(m.table(e), it, seed, a.chunk, early))
         hot = max(hot, b.sensors()[0])
@@ -61,7 +63,7 @@ def verify(b, m, a):
             if not ok or a.verbose:
                 print(f"{'ok  ' if ok else 'DIFF'} seed {seed} {e} dB {it} iterations{' early stop' if early else ''}: board {h} model {s}")
     print(f"{'PASS' if not bad else 'FAIL'}: {frames} frames, {frames * K:.3e} decoded bits, {fe} of the frames "
-          f"undecodable, {bad} of {n} runs differ, up to {hot:.0f} C")
+          f"undecodable, {bad} of {n} runs differ, up to {hot:.0f} C, %.3f to %.3f V" % b.voltage_range())
     return bad
 
 
