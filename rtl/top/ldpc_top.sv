@@ -18,13 +18,14 @@ module ldpc_top (
   clk_wiz_core u_clk (.clk_in1(clk50_i), .clk_host(clk_host), .clk_core(clk_mmcm), .clk_early(clk_early),
     .reset(1'b0), .locked(locked));
 
+  (* keep = "true" *) logic dp_ce_q;
+
   // Plain and gated copy of the core clock, from the same MMCM output
   BUFG   u_buf_core (.I(clk_mmcm), .O(clk_core));
   BUFGCE u_buf_dp   (.I(clk_mmcm), .CE(dp_ce_q), .O(clk_dp));
 
   // The enable has to be there before the edge enters the clock tree, and its own
   // clock comes out of that tree. Launching it 1/8 period early makes up for this.
-  (* keep = "true" *) logic dp_ce_q;
   always_ff @(posedge clk_early) dp_ce_q <= dp_ce;
 
   xpm_cdc_async_rst #(.DEST_SYNC_FF(4), .RST_ACTIVE_HIGH(0)) u_rst_host (

@@ -54,7 +54,7 @@ def build(tb):
     srcs = " ".join(shlex.quote(str(f)) for f in files)
     dpi = ROOT / "verif/dpi/nr_dpi.cpp"
     steps = [
-        f"xsc {dpi} --gcc_compile_options '-std=c++17 -O2 -I{ROOT}/model' -o nr_dpi",
+        f"xsc {dpi} {ROOT}/model/libnr.cpp --gcc_compile_options '-std=c++17 -O2 -mavx2 -I{ROOT}/model' -o nr_dpi",
         f"xvlog -sv -work xpm {xpm} --nolog",
         f"xvlog {glbl} --nolog",
         f"xvlog -sv -L uvm -d LANES={LANES} {inc_args} {srcs} --nolog",
@@ -82,6 +82,8 @@ def run(tb, test, seed, verbosity="UVM_LOW", gui=False, waves=False, extra=""):
     for m in (SIM / tb).glob("**/nr_dpi.so"):
         shutil.copy(m, wd)
         break
+    for m in (ROOT / "verif/tb" / tb).glob("*.txt"):       # input of the ADC model
+        shutil.copy(m, wd)
     args = f"--testplusarg UVM_TESTNAME={test} --testplusarg UVM_VERBOSITY={verbosity} -sv_seed {seed}"
     args += f" --testplusarg GRAPH={ROOT}/model/bg1_z384.txt"
     for e in extra.split():

@@ -4,3 +4,4 @@ dec dec_stream_test 2
 dec dec_iters_test  2
 dec dec_reset_test  2
 dec dec_early_test  2
+chip chip_system_test 1
