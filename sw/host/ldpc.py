@@ -28,9 +28,9 @@ def speed(b, m, a):
     f = b.clock_hz
     print(f"core clock {f / 1e6:.3f} MHz (measured against the 50 MHz crystal), built from commit {b.build}")
     for it in a.iters or [10, 8, 4]:
-        b.cool_down(55)
+        b.cool_down(46)                       # so that it does not have to pause
         b.voltage_range(clear=True)
-        s = b.measure(m.table(a.ebn0), it, min(a.seconds, 2), early=a.early)
+        s = b.measure(m.table(a.ebn0), it, min(a.seconds, 1), early=a.early)
         if s["paused"]:
             print(f"    paused for {s['paused'] / f:.2f} s to stay below the temperature limit, not counted below")
         fps = s["frames"] * f / s["cycles"]

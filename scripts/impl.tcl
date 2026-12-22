@@ -10,8 +10,6 @@ read_xdc [glob [file dirname [file normalize [info script]]]/../constraints/impl
 opt_design -directive Explore
 place_design -directive $place
 phys_opt_design -directive AggressiveExplore
-phys_opt_design -directive AlternateReplication
-phys_opt_design -directive AggressiveExplore
 report_timing_summary -max_paths 20 -file $out/place_timing.rpt
 # The clock enable has the least time of all nets: route it first
 route_design -delay -nets [get_nets -of_objects [get_pins u_buf_dp/CE0]]

@@ -9,7 +9,7 @@ VERIBLE ?= $(HOME)/tools/verible/bin
 # Placed and routed for BUILD_MHZ, then set to the clock it really meets
 LANES     ?= 48
 BUILD_MHZ ?= 312.5
-CORE_MHZ  ?= 308.333333
+CORE_MHZ  ?= 312.5
 OUT       ?= build/p$(LANES)
 PLACE    ?= Explore
 ROUTE    ?= Explore
@@ -26,7 +26,7 @@ SEEDS ?= 1
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
 
-.PHONY: gen model test-model reference sim fast-sim regress synth impl retune bit project prog unload demo measure gui lint doc clean
+.PHONY: gen model test-model reference sim fast-sim regress synth impl retune repair bit project prog unload demo measure gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -81,6 +81,10 @@ impl: | build
 # Final clock without moving anything, timing checked again, bitstream and reports
 retune: | build
 	$(VIVADO) cd build && $(BATCH) -log retune.log -source ../scripts/retune.tcl -tclargs ../$(OUT) $(CORE_MHZ)
+
+# By hand, for the released build only: git checkout b4720c3, make synth impl, then this
+repair: | build
+	$(VIVADO) cd build && $(BATCH) -log repair.log -source ../scripts/repair.tcl -tclargs ../$(OUT)
 
 bit: synth
 	$(MAKE) impl
