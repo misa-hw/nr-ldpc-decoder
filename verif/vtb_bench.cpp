@@ -8,15 +8,23 @@
 
 static Vbench_core *d;
 static uint64_t t;
-static void clk() { d->clk_i = 0; d->eval(); d->clk_i = 1; d->eval(); t++; }
+static uint32_t hot_every;             // hold the source from time to time, as the governor does
+// The gated clock behaves like a BUFGCE: an edge passes if enable was high before it
+static void clk() {
+  d->hot_i = hot_every && (t / hot_every) % 3 == 1;
+  d->clk_i = 0; d->clk_dp_i = 0; d->eval();
+  bool ce = d->dp_ce_o;
+  d->clk_i = 1; d->clk_dp_i = ce; d->eval(); t++;
+}
 static void wr(int a, uint32_t v) { d->wr_i = 1; d->addr_i = a; d->wdata_i = v; clk(); d->wr_i = 0; for (int i = 0; i < 4; i++) clk(); }
-static uint32_t rd(int a) { d->rd_i = 1; d->addr_i = a; clk(); d->rd_i = 0; for (int i = 0; i < 4; i++) clk(); return d->rdata_o; }
+static uint32_t rd(int a) { d->rd_i = 1; d->addr_i = a; clk(); d->rd_i = 0; for (int i = 0; i < 5; i++) clk(); return d->rdata_o; }
 static uint64_t rd64(int a) { uint64_t l = rd(a); return l | uint64_t(rd(a + 1)) << 32; }
 
 int main(int argc, char **argv) {
   double ebn0 = argc > 1 ? atof(argv[1]) : 4.0;
   int iters = argc > 2 ? atoi(argv[2]) : 10, frames = argc > 3 ? atoi(argv[3]) : 20;
   uint32_t seed = argc > 4 ? strtoul(argv[4], 0, 0) : 1;
+  hot_every = argc > 5 ? atoi(argv[5]) : 0;
   d = new Vbench_core;
   d->rst_n_i = 0; d->wr_i = d->rd_i = d->gate_i = 0;
   for (int i = 0; i < 40; i++) clk();
@@ -32,6 +40,7 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 16; i++) wr(0x40 + i, tbl[i]);
   wr(3, iters); wr(4, seed); wr(5, frames); wr(2, 1);
   uint64_t t0 = t, limit = t + 20000 + uint64_t(frames) * 1200 + uint64_t(frames) * iters * 48;
+  if (hot_every) limit += (limit - t) * 2 + 100 * hot_every;
   while (d->busy_o && t < limit) clk();
   bool hung = d->busy_o;
   wr(6, 0);
@@ -39,9 +48,9 @@ int main(int argc, char **argv) {
   ChipModel m(load_graph("model/bg1_z384.txt"), q, lanes, seed, tbl);
   for (int f = 0; f < frames; f++) { m.generate(); m.decode(iters); }
   auto &s = m.stats();
-  uint64_t fr = rd(0x10), fe = rd(0x11), be = rd64(0x12), raw = rd64(0x14), cyc = rd64(0x16), sig = rd64(0x18);
-  bool ok = !hung && fr == s.frames && fe == s.frame_err && be == s.bit_err && raw == s.raw_err && sig == s.sig && fr > 0;
-  printf("%s P=%d ebn0=%.2f iters=%d seed=%u frames %lu/%lu ferr %lu/%lu berr %lu/%lu raw %lu/%lu sig %016lx/%016lx cycles %lu (%.1f per frame)\n",
-         ok ? "PASS" : "FAIL", lanes, ebn0, iters, seed, fr, s.frames, fe, s.frame_err, be, s.bit_err, raw, s.raw_err, sig, s.sig, cyc, double(cyc) / frames);
+  uint64_t fr = rd(0x10), fe = rd(0x11), be = rd64(0x12), raw = rd64(0x14), cyc = rd64(0x16), wait = rd64(0x1b), sig = rd64(0x18);
+  bool ok = !hung && fr == s.frames && fe == s.frame_err && be == s.bit_err && raw == s.raw_err && sig == s.sig && fr > 0 && (wait > 0) == (hot_every > 0);
+  printf("%s P=%d ebn0=%.2f iters=%d seed=%u frames %lu/%lu ferr %lu/%lu berr %lu/%lu raw %lu/%lu sig %016lx/%016lx cycles %lu (%.1f per frame), paused %lu\n",
+         ok ? "PASS" : "FAIL", lanes, ebn0, iters, seed, fr, s.frames, fe, s.frame_err, be, s.bit_err, raw, s.raw_err, sig, s.sig, cyc, double(cyc) / frames, wait);
   return !ok;
 }

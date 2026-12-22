@@ -18,8 +18,8 @@ module seq_ctl
   logic [FW-1:0] fr;
   logic [2:0]    word;
   logic [4:0]    fw;
-  logic          end_row, end_it, end_q;
-  logic [FW-1:0] fr_q;
+  logic          end_row, end_it, end_q, end_q2;
+  logic [FW-1:0] fr_q, fr_q2;
 
   logic          busy [FRAMES], load [FRAMES], last [FRAMES], first [FRAMES];
   logic [1:0]    phase [FRAMES];
@@ -43,17 +43,27 @@ module seq_ctl
     end
   end
 
-  // One clock to advance the frame that just finished an iteration, one to decide
+  // Advance the frame that just finished an iteration, compare, then decide
   // whether its next iteration also loads
-  logic nxt_last;
-  assign nxt_last = !busy[fr_q] || it[fr_q] == iters_i - 1'b1;
+  logic       nxt_last, nxt_busy, nxt_first, nxt_late;
+  logic [5:0] last_it;
+  logic [5:0] late_it;
 
   always_ff @(posedge clk_i) begin
     end_q  <= end_it;
     fr_q   <= fr;
+    end_q2 <= end_q;
+    fr_q2  <= fr_q;
     take_o <= 1'b0;
+    last_it   <= iters_i - 1'b1;
+    late_it   <= (iters_i > 6'd4) ? iters_i - 6'd4 : '0;
+    nxt_busy  <= busy[fr_q];
+    nxt_last  <= !busy[fr_q] || it[fr_q] == last_it;
+    nxt_first <= it[fr_q] == '0;
+    nxt_late  <= it[fr_q] >= late_it;
     if (!rst_n_i) begin
       end_q <= 1'b0;
+      end_q2 <= 1'b0;
       seq   <= '0;
       for (int f = 0; f < FRAMES; f++) begin
         busy[f] <= 1'b0; load[f] <= 1'b0; last[f] <= 1'b0; first[f] <= 1'b0;
@@ -71,17 +81,15 @@ module seq_ctl
           it[fr] <= it[fr] + 1'b1;
         end
       end
-      if (end_q) begin
-        last[fr_q]  <= busy[fr_q] && nxt_last;
-        first[fr_q] <= it[fr_q] == '0;
-        load[fr_q]  <= nxt_last && avail_i;
-        if (nxt_last)            phase[fr_q] <= 2'd3;
-        else if (it[fr_q] == '0) phase[fr_q] <= 2'd0;
-        else                     phase[fr_q] <= (7'(it[fr_q]) + 7'd4 >= 7'(iters_i)) ? 2'd2 : 2'd1;
+      if (end_q2) begin
+        last[fr_q2]  <= nxt_busy && nxt_last;
+        first[fr_q2] <= nxt_first;
+        load[fr_q2]  <= nxt_last && avail_i;
+        phase[fr_q2] <= nxt_last ? 2'd3 : nxt_first ? 2'd0 : nxt_late ? 2'd2 : 2'd1;
         if (nxt_last && avail_i) begin
-          take_o     <= 1'b1;
-          ibuf[fr_q] <= seq;
-          seq        <= seq + 1'b1;
+          take_o      <= 1'b1;
+          ibuf[fr_q2] <= seq;
+          seq         <= seq + 1'b1;
         end
       end
     end

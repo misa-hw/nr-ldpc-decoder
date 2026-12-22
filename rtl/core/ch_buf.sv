@@ -42,14 +42,12 @@ module ch_buf
     end
   end
 
-  logic            v_q;
-  logic [2:0]      bus_q;
+  logic [6:0]      we_q;
   logic [7:0]      wa_q, ra_q;
   logic [P*MB-1:0] d_q;
 
   always_ff @(posedge clk_i) begin
-    v_q   <= valid_i && rst_n_i;
-    bus_q <= COL_BUS[col];
+    for (int b = 0; b < 7; b++) we_q[b] <= valid_i && rst_n_i && COL_BUS[col] == 3'(b);
     wa_q  <= {COL_WIN[col], wbuf, word};
     d_q   <= data_i;
     ra_q  <= {rctl_i.step, rctl_i.ibuf, rctl_i.word};
@@ -59,7 +57,7 @@ module ch_buf
     (* ram_style = "block" *) logic [P*MB-1:0] mem [256];
     logic [P*MB-1:0] q;
     always_ff @(posedge clk_i) begin
-      if (v_q && bus_q == 3'(b)) mem[wa_q] <= d_q;
+      if (we_q[b]) mem[wa_q] <= d_q;
       q        <= mem[ra_q];
       bus_o[b] <= q;
     end
@@ -81,7 +79,7 @@ module ch_buf
     end
 
   always_ff @(posedge clk_i) begin
-    if (v_q && bus_q == 3'd6) pmem[wa_q[5:0]] <= pd;
+    if (we_q[6]) pmem[wa_q[5:0]] <= pd;
     pra   <= {ctl0_i.ibuf, ctl0_i.word};
     pwe   <= ctl0_i.load && ctl0_i.step == 2'd3;
     pwa   <= ctl0_i.fw;

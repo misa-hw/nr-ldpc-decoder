@@ -10,9 +10,11 @@ module ldpc_top (
   logic        wr, rd, busy;
   logic [7:0]  addr;
   logic [31:0] wdata, rdata;
-  logic [15:0] temp, vccint;
+  logic [15:0] temp, vccint, limit, limit_wd;
+  logic        clk_dp, dp_ce, hot, hot_core, limit_we;
 
-  clk_wiz_core u_clk (.clk_in1(clk50_i), .clk_host(clk_host), .clk_core(clk_core), .reset(1'b0), .locked(locked));
+  clk_wiz_core u_clk (.clk_in1(clk50_i), .clk_host(clk_host), .clk_core(clk_core),
+    .clk_dp(clk_dp), .clk_dp_ce(dp_ce), .reset(1'b0), .locked(locked));
 
   xpm_cdc_async_rst #(.DEST_SYNC_FF(4), .RST_ACTIVE_HIGH(0)) u_rst_host (
     .src_arst(locked), .dest_clk(clk_host), .dest_arst(rst_host_n)
@@ -22,6 +24,14 @@ module ldpc_top (
   );
 
   xadc_mon u_xadc (.clk_i(clk_host), .rst_n_i(rst_host_n), .temp_o(temp), .vccint_o(vccint));
+
+  thermal_guard u_guard (
+    .clk_i(clk_host), .rst_n_i(rst_host_n), .temp_i(temp),
+    .we_i(limit_we), .limit_i(limit_wd), .limit_o(limit), .hot_o(hot)
+  );
+  xpm_cdc_single #(.DEST_SYNC_FF(3), .SRC_INPUT_REG(0)) u_hot (
+    .src_clk(1'b0), .src_in(hot), .dest_clk(clk_core), .dest_out(hot_core)
+  );
 
   // 10 Hz reference gate from the crystal, used to measure the core clock
   logic [22:0] gate_cnt;
@@ -39,13 +49,14 @@ module ldpc_top (
 
   host_if u_host (
     .clk_i(clk_host), .rst_n_i(rst_host_n), .rx_i(uart_rx_i), .tx_o(uart_tx_o),
-    .temp_i(temp), .vccint_i(vccint),
+    .temp_i(temp), .vccint_i(vccint), .limit_i(limit), .hot_i(hot), .limit_we_o(limit_we), .limit_o(limit_wd),
     .core_clk_i(clk_core), .core_rst_n_i(rst_core_n), .core_wr_o(wr), .core_rd_o(rd),
     .core_addr_o(addr), .core_wdata_o(wdata), .core_rdata_i(rdata)
   );
 
   bench_core u_bench (
-    .clk_i(clk_core), .rst_n_i(rst_core_n), .wr_i(wr), .rd_i(rd), .addr_i(addr),
+    .clk_i(clk_core), .clk_dp_i(clk_dp), .dp_ce_o(dp_ce), .hot_i(hot_core),
+    .rst_n_i(rst_core_n), .wr_i(wr), .rd_i(rd), .addr_i(addr),
     .wdata_i(wdata), .gate_i(gate_core), .rdata_o(rdata), .busy_o(busy)
   );
 

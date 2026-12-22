@@ -17,55 +17,36 @@ module err_check
   localparam int KW = 22 * W;
 
   logic [63:0]  ref_bits;
-  logic [P-1:0] diff;
-  logic [3:0]   v;
+  logic [P-1:0] diff, d_q;
+  logic         v, cv, nz_v, nz, last, any, bad;
+  logic [6:0]   n_err;
   logic [7:0]   n;
-  logic [3:0]   e;
-  logic [P-1:0] d_q;
-  logic [2:0]   c1 [(P + 5) / 6];
-  logic [6:0]   c3;
-  logic [4:0]   c2 [(P + 23) / 24];
-  logic         any;
 
   xs128 #(.ID(1000)) u_r0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(ref_bits[31:0]));
   xs128 #(.ID(1001)) u_r1 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(valid_i), .q_o(ref_bits[63:32]));
 
+  popcount u_pop (.clk_i, .valid_i(v), .bits_i(diff), .valid_o(cv), .count_o(n_err));
+
   always_ff @(posedge clk_i) begin
-    v       <= {v[2:0], valid_i};
-    d_q     <= data_i;
-    diff    <= data_i ^ ref_bits[P-1:0];
-    frame_o <= 1'b0;
-    for (int g = 0; g < (P + 5) / 6; g++) begin
-      automatic logic [5:0] b;
-      for (int i = 0; i < 6; i++) b[i] = (6*g+i < P) ? diff[(6*g+i) % P] : 1'b0;
-      c1[g] <= 3'(b[0]) + 3'(b[1]) + 3'(b[2]) + 3'(b[3]) + 3'(b[4]) + 3'(b[5]);
-    end
-    for (int g = 0; g < (P + 23) / 24; g++) begin
-      automatic logic [4:0] s;
-      s = '0;
-      for (int i = 0; i < 4; i++) if (4*g+i < (P + 5) / 6) s += 5'(c1[(4*g+i) % ((P + 5) / 6)]);
-      c2[g] <= s;
-    end
-    begin
-      automatic logic [6:0] s;
-      s = '0;
-      for (int g = 0; g < (P + 23) / 24; g++) s += 7'(c2[g]);
-      c3 <= s;
-    end
-    if (v[0]) sig_o <= {sig_o[62:0], sig_o[63]} ^ 64'(d_q);
-    if (v[3]) begin
-      bit_err_o <= bit_err_o + 48'(c3);
-      any       <= any | (c3 != '0);
-      n         <= n + 1'b1;
-      if (n == 8'(KW - 1)) begin
-        n       <= '0;
-        any     <= 1'b0;
-        frame_o <= 1'b1;
-        if (any || c3 != '0) frame_err_o <= frame_err_o + 1'b1;
-      end
-    end
+    v    <= valid_i;
+    d_q  <= data_i;
+    diff <= data_i ^ ref_bits[P-1:0];
+    if (v) sig_o <= {sig_o[62:0], sig_o[63]} ^ 64'(d_q);
+
+    nz_v <= cv;
+    nz   <= n_err != '0;
+    last <= n == 8'(KW - 1);
+    if (cv) n <= (n == 8'(KW - 1)) ? '0 : n + 1'b1;
+
+    frame_o <= nz_v && last;
+    bad     <= any | nz;
+    if (nz_v) any <= last ? 1'b0 : any | nz;
     if (clear_i) begin
-      v <= '0; n <= '0; any <= 1'b0; sig_o <= '0; bit_err_o <= '0; frame_err_o <= '0;
+      v <= '0; nz_v <= 1'b0; n <= '0; any <= 1'b0; frame_o <= 1'b0; sig_o <= '0;
     end
   end
+
+  split_cnt #(.IW(7))     u_be (.clk_i, .clear_i, .en_i(cv), .inc_i(n_err), .q_o(bit_err_o));
+  split_cnt #(.WIDTH(32)) u_fe (.clk_i, .clear_i, .en_i(frame_o && bad), .inc_i(1'b1), .q_o(frame_err_o));
+
 endmodule

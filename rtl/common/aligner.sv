@@ -23,9 +23,11 @@ module aligner
     rot[1] <= rot[0];
     rot[2] <= rot[1];
     for (int j = 0; j < P; j++) begin
-      r2[j]     <= data_i[(j + 16 * int'(rot_i[5:4])) % P];
-      r1[j]     <= r2[(j + 4 * int'(rot[0][3:2])) % P];
-      r0[j]     <= r1[(j + int'(rot[1][1:0])) % P];
+      for (int s = 0; s < 4; s++) begin
+        if (rot_i[5:4]  == 2'(s)) r2[j] <= data_i[(j + 16 * s) % P];
+        if (rot[0][3:2] == 2'(s)) r1[j] <= r2[(j + 4 * s) % P];
+        if (rot[1][1:0] == 2'(s)) r0[j] <= r1[(j + s) % P];
+      end
       keep_q[j] <= (j + int'(rot[2])) < P;
       data_o[j] <= keep_q[j] ? prev[j] : r0d[j];
     end

@@ -10,6 +10,10 @@ module host_if #(
   output logic        tx_o,
   input  logic [15:0] temp_i,
   input  logic [15:0] vccint_i,
+  input  logic [15:0] limit_i,
+  input  logic        hot_i,
+  output logic        limit_we_o,
+  output logic [15:0] limit_o,
 
   input  logic        core_clk_i,
   input  logic        core_rst_n_i,
@@ -57,7 +61,7 @@ module host_if #(
         S_EXEC: begin
           n <= '0;
           if (addr[7]) begin
-            data  <= addr[0] ? 32'(vccint_i) : 32'(temp_i);
+            if (!is_wr) data <= addr[1] ? {15'd0, hot_i, limit_i} : addr[0] ? 32'(vccint_i) : 32'(temp_i);
             state <= S_TX;
           end else begin
             req   <= 1'b1;
@@ -87,6 +91,12 @@ module host_if #(
         default: state <= S_IDLE;
       endcase
     end
+  end
+
+  // Address 0x82: temperature limit
+  always_ff @(posedge clk_i) begin
+    limit_we_o <= rst_n_i && state == S_EXEC && is_wr && addr == 8'h82;
+    limit_o    <= data[15:0];
   end
 
   // CDC: one outstanding access, request and answer each through a handshake

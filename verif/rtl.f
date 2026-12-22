@@ -2,6 +2,8 @@ rtl/common/nr_pkg.sv
 rtl/core/sched_pkg.sv
 rtl/common/delay.sv
 rtl/common/aligner.sv
+rtl/common/split_cnt.sv
+rtl/common/popcount.sv
 rtl/core/cnu.sv
 rtl/core/post_mem.sv
 rtl/core/msg_mem.sv

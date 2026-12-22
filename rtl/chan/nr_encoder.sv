@@ -42,14 +42,14 @@ module nr_encoder
   localparam lane_t COL_R  = col_lanes();
 
   // ---- stage 1: information and row sums ----
-  typedef enum logic [2:0] {S_IDLE, S_INFO, S_FLUSH, S_P22, S_GAP, S_REST} state_e;
+  typedef enum logic [2:0] {S_IDLE, S_INFO, S_FLUSH, S_P22, S_GAP, S_REST, S_WAIT} state_e;
   state_e     st;
   logic [4:0] col;
   logic [2:0] w;
   logic [2:0] cnt;
   logic [1:0] wb;
   logic [2:0] used;
-  logic       info_en, made, freed;
+  logic       info_en, made, freed, start_ok;
   logic [63:0] info;
 
   xs128 #(.ID(1000)) u_i0 (.clk_i, .load_i(seed_load_i), .seed_i, .en_i(info_en), .q_o(info[31:0]));
@@ -61,11 +61,12 @@ module nr_encoder
     start_o <= 1'b0;
     made    <= 1'b0;
     if (!rst_n_i) begin
-      st <= S_IDLE; col <= '0; w <= '0; cnt <= '0; wb <= '0; used <= '0;
+      st <= S_IDLE; start_ok <= 1'b0; col <= '0; w <= '0; cnt <= '0; wb <= '0; used <= '0;
     end else begin
-      used <= used + 3'(made) - 3'(freed);
+      used     <= used + 3'(made) - 3'(freed);
+      start_ok <= run_i && used < 3'(EB - 1);
       unique case (st)
-        S_IDLE: if (run_i && used < 3'(EB - 1) && !made) begin
+        S_IDLE: if (start_ok) begin
           st      <= S_INFO;
           start_o <= 1'b1;
           col     <= '0;
@@ -91,7 +92,7 @@ module nr_encoder
           if (w == 3'(W - 1)) begin
             w   <= '0;
             cnt <= '0;
-            st  <= (st == S_P22) ? S_GAP : S_IDLE;
+            st  <= (st == S_P22) ? S_GAP : S_WAIT;
             if (st == S_REST) begin
               made <= 1'b1;
               wb   <= wb + 1'b1;
@@ -101,6 +102,10 @@ module nr_encoder
         S_GAP: begin
           cnt <= cnt + 1'b1;
           if (cnt == 3'd3) st <= S_REST;
+        end
+        S_WAIT: begin                      // until start_ok has seen the new count
+          cnt <= cnt + 1'b1;
+          if (cnt == 3'd3) st <= S_IDLE;
         end
         default: st <= S_IDLE;
       endcase
@@ -136,7 +141,8 @@ module nr_encoder
     logic [5:0]   rot [3];
     logic [2:0]   wd  [4], wn;            // word, and the one after it for wrapped lanes
     logic [3:0]   v, f;
-    logic [P-1:0] r2, r1, r0, rx, wrap;
+    logic [P-1:0] r2, r1, r0, rx, rx_q, wrap;
+    logic         we, clr;
 
     always_ff @(posedge clk_i) begin
       // rotate right by the shift = rotate left by its complement
@@ -150,28 +156,36 @@ module nr_encoder
       r2     <= id1;
       for (int i = 1; i < 3; i++) rot[i] <= rot[i-1];
       for (int i = 1; i < 4; i++) wd[i] <= wd[i-1];
-      wn <= v[2] ? ((wd[2] == 3'(W - 1)) ? 3'd0 : wd[2] + 1'b1) : 3'd0;
+      wn  <= (wd[2] == 3'(W - 1)) ? 3'd0 : wd[2] + 1'b1;
+      we  <= v[3];
+      clr <= f[3];
       for (int j = 0; j < P; j++) begin
-        r1[j] <= r2[(j + P - 16 * int'(rot[0][5:4])) % P];
-        r0[j] <= r1[(j + P - 4 * int'(rot[1][3:2])) % P];
-        rx[j] <= r0[(j + P - int'(rot[2][1:0])) % P];
-        wrap[j] <= j < int'(rot[2]);
+        for (int s = 0; s < 4; s++) begin
+          if (rot[0][5:4] == 2'(s)) r1[j] <= r2[(j + 2*P - 16 * s) % P];
+          if (rot[1][3:2] == 2'(s)) r0[j] <= r1[(j + P - 4 * s) % P];
+          if (rot[2][1:0] == 2'(s)) rx[j] <= r0[(j + P - s) % P];
+        end
+        wrap[j] <= 6'(j) < rot[2];
+        rx_q[j] <= rx[j];
       end
     end
     for (genvar j = 0; j < P; j++) begin : g_l
       (* ram_style = "distributed" *) logic acc [8];
       logic [2:0] a;
       logic       old;
-      assign a   = v[3] ? (wrap[j] ? wn : wd[3]) : sra;
       assign old = acc[a];
       always_ff @(posedge clk_i) begin
-        if (v[3]) acc[a] <= rx[j] ^ (old & ~f[3]);
+        a <= v[3] ? (wrap[j] ? wn : wd[3]) : sra;
+        if (we) acc[a] <= rx_q[j] ^ (old & ~clr);
         sum_q[r][j] <= old;
       end
     end
   end
 
   // Parity: p22 = sum of rows 0..3; p23 = s0 + p22 shifted by one; p24, p25 follow
+  logic is_p22, is_rest;                 // one clock for the address registers
+  logic [2:0] w_q;
+  logic [1:0] wb_d;
   assign sra = w;
   logic [3:0]   p22_v, rest_v;
   logic [2:0]   pw [4];
@@ -184,9 +198,13 @@ module nr_encoder
   logic [P-1:0] p22_d;
 
   always_ff @(posedge clk_i) begin
-    p22_v  <= {p22_v[2:0], st == S_P22};
-    rest_v <= {rest_v[2:0], st == S_REST};
-    pw[0]  <= w;
+    is_p22  <= st == S_P22;
+    is_rest <= st == S_REST;
+    w_q     <= w;
+    wb_d    <= wb;
+    p22_v   <= {p22_v[2:0], is_p22};
+    rest_v  <= {rest_v[2:0], is_rest};
+    pw[0]   <= w_q;
     for (int i = 1; i < 4; i++) pw[i] <= pw[i-1];
     // cycle 1: sum_q valid
     p22_we <= p22_v[0];
@@ -203,7 +221,7 @@ module nr_encoder
     s2r  <= s2q;
     s4r  <= s4q;
     p22y <= p22x; p23y <= p23; p24y <= s1r ^ p23; s2y <= s2r; s4y <= s4r;
-    wb_q[0] <= wb;
+    wb_q[0] <= wb_d;
     for (int i = 1; i < 4; i++) wb_q[i] <= wb_q[i-1];
   end
 
@@ -225,16 +243,16 @@ module nr_encoder
   logic [3:0] n2;
   logic [2:0] w2;
   logic [1:0] rb;
-  logic [3:0] avail_dly;
+  logic [4:0] avail_dly;
   logic [2:0] full;
 
   always_ff @(posedge clk_i) begin
     freed     <= 1'b0;
-    avail_dly <= {avail_dly[2:0], made};
+    avail_dly <= {avail_dly[3:0], made};
     if (!rst_n_i) begin
       run2 <= 1'b0; c2 <= 5'd2; n2 <= '0; w2 <= '0; rb <= '0; full <= '0; avail_dly <= '0;
     end else begin
-      full <= full + 3'(avail_dly[3]) - 3'(freed);
+      full <= full + 3'(avail_dly[4]) - 3'(freed);
       if (!run2) begin
         run2 <= full != '0 && ready_i && !freed;
         c2   <= 5'd2;
@@ -258,6 +276,8 @@ module nr_encoder
   end
 
   logic [9:0]   ira;
+  logic [4:0]   psel;
+  logic         is_par;
   logic [P-1:0] iq, iq2, pq2, dm;
   logic [3:0]   v2, h2;
   logic [4:0]   cq [4];
@@ -275,8 +295,11 @@ module nr_encoder
     end
     iq  <= imem[ira];
     iq2 <= iq;
-    pq2 <= pq[(cq[1] >= 5'd22) ? cq[1] - 5'd22 : 0];
-    dm  <= (cq[2] >= 5'd22) ? pq2 : iq2;
+    for (int i = 0; i < 5; i++) psel[i] <= cq[0] == 5'(22 + i);
+    pq2 <= '0;
+    for (int i = 0; i < 5; i++) if (psel[i]) pq2 <= pq[i];
+    is_par <= |psel;
+    dm     <= is_par ? pq2 : iq2;
   end
 
   aligner u_align (

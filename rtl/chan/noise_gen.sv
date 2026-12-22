@@ -6,6 +6,7 @@ module noise_gen
 (
   input  logic            clk_i,
   // table: entry = {threshold[15:0], alias[3:0]}, distribution for a 0 bit
+  input  logic            tbl_clk_i,       // free-running copy of clk_i
   input  logic            tbl_we_i,
   input  logic [3:0]      tbl_addr_i,
   input  logic [19:0]     tbl_data_i,
@@ -34,10 +35,13 @@ module noise_gen
   logic [3:0]   ta;
   logic [19:0]  td;
 
+  always_ff @(posedge tbl_clk_i) begin
+    twe <= tbl_we_i;
+    ta  <= tbl_addr_i;
+    td  <= tbl_data_i;
+  end
+
   always_ff @(posedge clk_i) begin
-    twe     <= tbl_we_i;
-    ta      <= tbl_addr_i;
-    td      <= tbl_data_i;
     rnd_q   <= rnd;
     b1      <= bits_i;
     b2      <= b1;
@@ -54,8 +58,8 @@ module noise_gen
     logic        lt;
     logic [3:0]  s;
     assign s = lt ? i3 : a3;
+    always_ff @(posedge tbl_clk_i) if (twe) tbl[ta] <= td;
     always_ff @(posedge clk_i) begin
-      if (twe) tbl[ta] <= td;
       e  <= tbl[rnd_q[20*k +: 4]];
       i2 <= rnd_q[20*k +: 4];
       u2 <= rnd_q[20*k + 4 +: 16];

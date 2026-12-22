@@ -20,7 +20,7 @@ SEEDS ?= 1
 
 CXXFLAGS := -O3 -march=native -std=c++17 -Wall -Imodel
 
-.PHONY: gen model test-model sim fast-sim regress synth impl bit project prog demo gui lint doc clean
+.PHONY: gen model test-model sim fast-sim regress synth impl bit project prog unload demo gui lint doc clean
 
 gen: rtl/core/sched_pkg.sv
 
@@ -76,6 +76,9 @@ gui:
 
 prog:
 	$(VIVADO) cd build && $(BATCH) -log program.log -source ../scripts/program.tcl
+
+unload:
+	$(VIVADO) cd build && $(BATCH) -log unload.log -source ../scripts/unload.tcl
 
 # Load the board and show it working
 demo: build/libnr.so prog

@@ -112,7 +112,7 @@ module vn_slot
     logic [P-1:0][MB-1:0] n4old, n4new;
     logic [P-1:0][QB-1:0] q4, pre;
     logic [P-1:0][2:0]    own4;
-    logic [P-1:0][5:0]    nsum;             // offset 32
+    (* keep = "true" *) logic [P-1:0][5:0] nsum;             // offset 32
     logic [4:0]           ra4, wa4;
     logic                 clr4, we4;
     chk_t                 chk4_q [P];
