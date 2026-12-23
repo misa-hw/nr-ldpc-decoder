@@ -143,3 +143,7 @@ with a script that only fits that one build, which is why `make bit` aims a litt
 
 Fit a heat sink, which is the cheapest way to more sustained speed. After that: a real parity
 check for early stopping, then more code rates.
+
+## License
+
+[MIT](LICENSE)
